@@ -7,6 +7,7 @@ namespace Avengers
     /// <summary>
     /// A hovering training drone. Destroyed by projectiles or by a weapon hitting it
     /// hard enough; bursts into debris and respawns after a delay.
+    /// Every weapon damages things through <see cref="Hit"/>, so bosses (e.g. <see cref="DoomBoss"/>) derive from this.
     /// </summary>
     [RequireComponent(typeof(Rigidbody))]
     public class AvengersTarget : MonoBehaviour
@@ -22,16 +23,16 @@ namespace Avengers
         [SerializeField] int m_DebrisCount = 8;
         [SerializeField] Material m_DebrisMaterial;
 
-        Rigidbody m_Rigidbody;
-        Vector3 m_StartLocalPosition;
-        Vector3 m_StartPosition => transform.parent != null ? transform.parent.TransformPoint(m_StartLocalPosition) : m_StartLocalPosition;
+        protected Rigidbody m_Rigidbody;
+        protected Vector3 m_StartLocalPosition;
+        protected Vector3 m_StartPosition => transform.parent != null ? transform.parent.TransformPoint(m_StartLocalPosition) : m_StartLocalPosition;
         float m_Phase;
-        bool m_Alive = true;
+        protected bool m_Alive = true;
 
         /// <summary>False while destroyed and waiting to respawn.</summary>
         public bool IsAlive => m_Alive;
 
-        void Awake()
+        protected virtual void Awake()
         {
             m_Rigidbody = GetComponent<Rigidbody>();
             m_Rigidbody.isKinematic = true;
@@ -39,7 +40,7 @@ namespace Avengers
             m_Phase = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
         }
 
-        void FixedUpdate()
+        protected virtual void FixedUpdate()
         {
             if (!m_Alive)
                 return;
@@ -62,7 +63,7 @@ namespace Avengers
             }
         }
 
-        public void Hit(Vector3 point, Vector3 impulse)
+        public virtual void Hit(Vector3 point, Vector3 impulse)
         {
             if (!m_Alive)
                 return;
@@ -70,7 +71,7 @@ namespace Avengers
             m_Alive = false;
             SpawnDebris(point, impulse);
             SetVisible(false);
-            Destroyed?.Invoke(this);
+            RaiseDestroyed();
             StartCoroutine(RespawnAfterDelay());
         }
 
@@ -81,7 +82,7 @@ namespace Avengers
         }
 
         /// <summary>Bring the target back immediately.</summary>
-        public void Respawn()
+        public virtual void Respawn()
         {
             StopAllCoroutines();
             transform.position = m_StartPosition;
@@ -89,7 +90,10 @@ namespace Avengers
             m_Alive = true;
         }
 
-        void SetVisible(bool visible)
+        /// <summary>Raises the static <see cref="Destroyed"/> event (scoreboards, mentor quips).</summary>
+        protected void RaiseDestroyed() => Destroyed?.Invoke(this);
+
+        protected void SetVisible(bool visible)
         {
             foreach (var r in GetComponentsInChildren<Renderer>())
                 r.enabled = visible;
@@ -97,7 +101,7 @@ namespace Avengers
                 c.enabled = visible;
         }
 
-        void SpawnDebris(Vector3 point, Vector3 impulse)
+        protected void SpawnDebris(Vector3 point, Vector3 impulse)
         {
             for (var i = 0; i < m_DebrisCount; i++)
             {

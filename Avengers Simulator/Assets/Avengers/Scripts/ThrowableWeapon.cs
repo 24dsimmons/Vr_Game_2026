@@ -76,6 +76,9 @@ namespace Avengers
         [SerializeField, Tooltip("Exempt from the one-weapon-at-a-time rule: can be held in your other hand alongside a " +
                                  "weapon (e.g. the Time Eye), and doesn't stop you picking one up.")]
         bool m_HoldAlongsideOthers;
+        [SerializeField, Tooltip("While held, your other hand can't grab it away (e.g. the bow, whose string you pull " +
+                                 "with the other hand).")]
+        bool m_KeepFirstHand;
 
         [Header("Equip")]
         [SerializeField, Tooltip("Once grabbed, it locks onto that hand and the grab is released, so the hand " +
@@ -175,12 +178,16 @@ namespace Avengers
         {
             if (m_State == State.Equipped || !base.IsSelectableBy(interactor))
                 return false;
+            if (m_KeepFirstHand && isSelected && !interactorsSelecting.Contains(interactor))
+                return false;
             return isSelected || m_HoldAlongsideOthers || !AnotherWeaponHeld(this);
         }
 
         public override bool IsHoverableBy(IXRHoverInteractor interactor)
         {
             if (m_State == State.Equipped || !base.IsHoverableBy(interactor))
+                return false;
+            if (m_KeepFirstHand && isSelected && !(interactor is IXRSelectInteractor select && interactorsSelecting.Contains(select)))
                 return false;
             return isSelected || m_HoldAlongsideOthers || !AnotherWeaponHeld(this);
         }

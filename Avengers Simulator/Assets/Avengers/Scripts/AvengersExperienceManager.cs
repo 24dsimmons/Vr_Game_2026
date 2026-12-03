@@ -32,12 +32,19 @@ namespace Avengers
         [SerializeField] RepulsorHandGestures m_HandRepulsors;
         [SerializeField] TestRangeScoreboard m_Scoreboard;
         [SerializeField] PlaceInFrontOfPlayer m_RangePlacer;
+        [SerializeField, Tooltip("Switch off the rig's Jump and Grab Move. The MR template turns gravity off, so " +
+                                 "jumping (right A button) or grab-moving (squeeze grip with an empty hand and pull) " +
+                                 "lifts you into the air and leaves you there. In MR you walk around your room instead.")]
+        bool m_DisableJumpAndGrabMove = true;
 
         void Start()
         {
             foreach (var go in m_HideOnStart)
                 if (go != null)
                     go.SetActive(false);
+
+            if (m_DisableJumpAndGrabMove)
+                DisableJumpAndGrabMove();
 
             if (m_PlaneManager != null)
             {
@@ -53,6 +60,17 @@ namespace Avengers
             SetSanctum(m_StartWithSanctum);
             if (m_PassthroughToggle != null)
                 m_PassthroughToggle.SetIsOnWithoutNotify(m_StartWithSanctum); // hand-menu toggle is now "Sanctum"
+        }
+
+        /// <summary>Turns off the locomotion that can move you up and away from the real floor.</summary>
+        static void DisableJumpAndGrabMove()
+        {
+            foreach (var jump in FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Locomotion.Jump.JumpProvider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                jump.enabled = false;
+            foreach (var grab in FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.GrabMoveProvider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                grab.enabled = false;
+            foreach (var twoHanded in FindObjectsByType<UnityEngine.XR.Interaction.Toolkit.Locomotion.Movement.TwoHandedGrabMoveProvider>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+                twoHanded.enabled = false;
         }
 
         /// <summary>On = the Sanctum surrounds you. Off = passthrough (your real room).</summary>

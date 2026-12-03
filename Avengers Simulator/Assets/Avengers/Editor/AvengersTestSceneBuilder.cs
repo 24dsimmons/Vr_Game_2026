@@ -29,6 +29,7 @@ namespace Avengers.Editor
         static readonly Vector3 k_RackPosition = new Vector3(0f, 0.9f, 0.4f);
 
         const string k_ShieldRangeScene = "Assets/Scenes/ShieldRange.unity";
+        const string k_DoomScene = "Assets/Scenes/DoomFight.unity";
         static string SceneName(string path) => Path.GetFileNameWithoutExtension(path);
 
         [MenuItem("Avengers/Build Test Scene")]
@@ -45,13 +46,7 @@ namespace Avengers.Editor
             var placer = root.gameObject.AddComponent<PlaceInFrontOfPlayer>();
 
             var floorVisual = BuildTrainingFloor(root);
-            BuildRack(root, mats);
-            BuildShield(root, mats, bounce, k_RackPosition + new Vector3(-0.45f, 0.36f, 0f));
-            BuildHammer(root, mats);
-            BuildGauntlet(root, mats, projectile);
-            BuildTimeEye(root, mats, k_RackPosition + new Vector3(0.9f, 0.13f, 0f));
-            BuildWebShooter(root, mats, k_RackPosition + new Vector3(1.4f, 0.08f, 0f));
-            BuildGemGauntlet(root, mats, k_RackPosition + new Vector3(1.9f, 0.1f, 0f));
+            var gestures = BuildArsenal(root, mats, bounce, projectile);
             BuildTargets(root, mats);
             BuildCrates(root, mats, new Vector3(2.7f, 0f, 1.3f));   // right side, clear of the sorcerer
             BuildCrates(root, mats, new Vector3(-2.8f, 0f, 2.6f));  // left side, behind the mentor: more web ammo
@@ -60,11 +55,7 @@ namespace Avengers.Editor
             var sanctum = BuildSanctum(root, mats);
             var scoreboard = BuildSigns(root);
             var portal = BuildPortal(root, mats, SceneName(k_ShieldRangeScene), "SHIELD RANGE", new Vector3(-2.6f, 0f, 0.3f));
-
-            var gestures = new GameObject("Repulsor Hand Gestures").AddComponent<RepulsorHandGestures>();
-            gestures.transform.SetParent(root, false);
-            SetRef(gestures, "m_ProjectilePrefab", projectile);
-            SetRef(gestures, "m_GlowMaterial", mats["Glow"]);
+            var doomPortal = BuildPortal(root, mats, SceneName(k_DoomScene), "DOOM'S COURT", new Vector3(3.2f, 0f, -0.4f), mats["DoomGlow"]);
 
             var manager = new GameObject("Avengers Experience Manager").AddComponent<AvengersExperienceManager>();
             manager.transform.SetParent(root, false);
@@ -75,10 +66,78 @@ namespace Avengers.Editor
             SetRef(manager, "m_Sanctum", sanctum);
 
             RetireTemplateOnboarding(manager);
-            ConfigureHandMenu(manager, fullRange: true, portal, "Shield Range");
+            ConfigureHandMenu(manager, "Sanctum", handRepulsors: true, (portal, "Shield Range"), (doomPortal, "Fight Doom"));
 
             FinishScene(scene, k_TestScene, first: true, root);
             Debug.Log($"Avengers test scene built at {k_TestScene} and set as the first scene in Build Settings.");
+        }
+
+        /// <summary>
+        /// Menu: Avengers > Build Doom Fight Scene. Boss fight: the full weapon rack, crates for the web
+        /// shooter, and Doctor Doom levitating in his court, firing green bolts at you. Dodge, block them
+        /// with the shield or shoot them down; hit him with anything. Portal back to the test range.
+        /// </summary>
+        [MenuItem("Avengers/Build Doom Fight Scene")]
+        public static void BuildDoomFight()
+        {
+            if (!BeginScene(k_DoomScene, "the Doom boss fight", out var scene))
+                return;
+
+            var mats = CreateMaterials();
+            var bounce = CreateBounceMaterial();
+            var projectile = CreateProjectilePrefab(mats);
+            var bolt = CreateDoomBoltPrefab(mats);
+
+            var root = new GameObject("Doom Fight").transform;
+            var placer = root.gameObject.AddComponent<PlaceInFrontOfPlayer>();
+
+            var floorVisual = BuildTrainingFloor(root);
+            var gestures = BuildArsenal(root, mats, bounce, projectile);
+            BuildCrates(root, mats, new Vector3(2.7f, 0f, 1.3f));
+            BuildCrates(root, mats, new Vector3(-2.7f, 0f, 1.6f));
+            var court = BuildDoomCourt(root, mats);
+            // Fog on in the scene's own lighting settings so its shader variants survive the build;
+            // the court's MoodLighting switches it off whenever the court is hidden (passthrough).
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Exponential;
+            RenderSettings.fogColor = new Color(0.01f, 0.025f, 0.015f);
+            RenderSettings.fogDensity = 0.035f;
+            var boss = BuildDoomBoss(root, mats, bolt, new Vector3(0f, 0f, 5.5f));
+            BuildDoomBoard(root, mats, boss);
+            BuildDoomHelp(root);
+            var portal = BuildPortal(root, mats, SceneName(k_TestScene), "TEST RANGE", new Vector3(-2.6f, 0f, 0.3f));
+
+            var manager = new GameObject("Avengers Experience Manager").AddComponent<AvengersExperienceManager>();
+            manager.transform.SetParent(root, false);
+            SetRef(manager, "m_FloorVisual", floorVisual);
+            SetRef(manager, "m_HandRepulsors", gestures);
+            SetRef(manager, "m_RangePlacer", placer);
+            SetRef(manager, "m_Sanctum", court);
+
+            RetireTemplateOnboarding(manager);
+            ConfigureHandMenu(manager, "Doom's Court", handRepulsors: true, (portal, "Test Range"));
+
+            FinishScene(scene, k_DoomScene, first: false, root);
+            Debug.Log($"Doom fight built at {k_DoomScene} and added to Build Settings.");
+        }
+
+        /// <summary>The weapon rack with all six weapons, plus open-hand repulsor gestures. Returns the gestures.</summary>
+        static RepulsorHandGestures BuildArsenal(Transform root, Dictionary<string, Material> mats, PhysicMaterial bounce, Projectile projectile)
+        {
+            BuildRack(root, mats);
+            BuildShield(root, mats, bounce, k_RackPosition + new Vector3(-0.45f, 0.36f, 0f));
+            BuildHammer(root, mats);
+            BuildGauntlet(root, mats, projectile);
+            BuildTimeEye(root, mats, k_RackPosition + new Vector3(0.9f, 0.13f, 0f));
+            BuildWebShooter(root, mats, k_RackPosition + new Vector3(1.4f, 0.08f, 0f));
+            BuildGemGauntlet(root, mats, k_RackPosition + new Vector3(1.9f, 0.1f, 0f));
+            BuildBow(root, mats, CreateArrowPrefab(mats), k_RackPosition + new Vector3(2.45f, 0.66f, 0f)); // stands on the shelf end
+
+            var gestures = new GameObject("Repulsor Hand Gestures").AddComponent<RepulsorHandGestures>();
+            gestures.transform.SetParent(root, false);
+            SetRef(gestures, "m_ProjectilePrefab", projectile);
+            SetRef(gestures, "m_GlowMaterial", mats["Glow"]);
+            return gestures;
         }
 
         /// <summary>
@@ -113,7 +172,7 @@ namespace Avengers.Editor
             SetBool(manager, "m_StartWithSanctum", false);
 
             RetireTemplateOnboarding(manager);
-            ConfigureHandMenu(manager, fullRange: false, portal, "Test Range");
+            ConfigureHandMenu(manager, null, handRepulsors: false, (portal, "Test Range"));
 
             FinishScene(scene, k_ShieldRangeScene, first: false, root);
             Debug.Log($"Shield range built at {k_ShieldRangeScene} and added to Build Settings.");
@@ -240,7 +299,38 @@ namespace Avengers.Editor
                 ["BeamCore"] = Mat("BeamCore", new Color(0.95f, 0.85f, 1f), unlit: true),
                 // Portals
                 ["PortalVeil"] = Mat("PortalVeil", new Color(0.16f, 0.06f, 0.02f), unlit: true),
+                // Doom fight
+                ["DoomGreen"] = Mat("DoomGreen", new Color(0.05f, 0.22f, 0.09f), 0f, 0.3f),
+                ["DoomGlow"] = Mat("DoomGlow", new Color(0.35f, 1f, 0.3f), unlit: true),
+                ["Stone"] = Mat("Stone", new Color(0.12f, 0.12f, 0.14f), 0f, 0.15f),
+                ["StoneDark"] = Mat("StoneDark", new Color(0.045f, 0.045f, 0.05f), 0f, 0.1f),
+                // Trophies
+                ["BowPurple"] = Mat("BowPurple", new Color(0.28f, 0.1f, 0.38f), 0.2f, 0.4f),
+                ["RockOrange"] = Mat("RockOrange", new Color(0.72f, 0.36f, 0.14f), 0f, 0.15f),
+                ["Glass"] = MakeTransparent(Mat("Glass", new Color(0.6f, 0.85f, 1f, 0.25f), unlit: true)),
+                // Bow aim
+                ["Reticle"] = Mat("Reticle", Color.white, unlit: true),
+                ["AimArc"] = MakeTransparent(Mat("AimArc", new Color(1f, 0.9f, 0.6f, 0.45f), unlit: true)),
+                ["ForceField"] = MakeTransparent(Mat("ForceField", new Color(0.3f, 1f, 0.35f, 0.22f), unlit: true)),
+                ["DamageFlash"] = MakeTransparent(Mat("DamageFlash", new Color(0.9f, 0.05f, 0.05f, 0.5f), unlit: true)),
             };
+        }
+
+        /// <summary>Switches a URP material to alpha-blended transparency (alpha from _BaseColor / _BaseMap).</summary>
+        static Material MakeTransparent(Material mat)
+        {
+            mat.SetFloat("_Surface", 1f); // transparent
+            mat.SetFloat("_Blend", 0f);   // alpha
+            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
+            mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetFloat("_ZWrite", 0f);
+            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            EditorUtility.SetDirty(mat);
+            return mat;
         }
 
         static Material Mat(string name, Color color, float metallic = 0f, float smoothness = 0.5f, Color? emission = null, bool unlit = false)
@@ -352,18 +442,7 @@ namespace Avengers.Editor
             var texture = CreateGridTexture();
             var mat = Mat("FloorGrid", Color.white, unlit: true);
             mat.SetTexture("_BaseMap", texture);
-            mat.SetFloat("_Surface", 1f); // transparent
-            mat.SetFloat("_Blend", 0f);   // alpha
-            mat.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            mat.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetFloat("_SrcBlendAlpha", (float)UnityEngine.Rendering.BlendMode.One);
-            mat.SetFloat("_DstBlendAlpha", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            mat.SetFloat("_ZWrite", 0f);
-            mat.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            mat.SetOverrideTag("RenderType", "Transparent");
-            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
-            EditorUtility.SetDirty(mat);
-            return mat;
+            return MakeTransparent(mat);
         }
 
         /// <summary>Bakes an 8 m grid with a glowing "station" ring around the player and a radial fade.</summary>
@@ -465,10 +544,12 @@ namespace Avengers.Editor
 
         /// <summary>
         /// Rebrands the template's hand menu ("Template Settings") into experience controls.
-        /// <paramref name="fullRange"/> adds the Sanctum and Hand Repulsors controls (test range only).
-        /// <paramref name="travel"/> adds a "<paramref name="travelLabel"/> / Go" row that uses that portal.
+        /// <paramref name="backgroundLabel"/> names the virtual-background toggle (null hides it);
+        /// <paramref name="handRepulsors"/> adds a Hand Repulsors toggle.
+        /// Each <paramref name="travel"/> entry adds a "label / Go" row that uses that portal.
         /// </summary>
-        static void ConfigureHandMenu(AvengersExperienceManager manager, bool fullRange, ScenePortal travel, string travelLabel)
+        static void ConfigureHandMenu(AvengersExperienceManager manager, string backgroundLabel, bool handRepulsors,
+            params (ScenePortal portal, string label)[] travel)
         {
             var title = FindText("Template Settings");
             if (title == null)
@@ -478,13 +559,13 @@ namespace Avengers.Editor
             }
             SetText(title, "AVENGERS TRAINING");
 
-            // Passthrough -> Sanctum (on = Sanctum background, off = your real room)
+            // Passthrough -> background (on = virtual background, off = your real room)
             var passthrough = FindListItem("Passthrough");
             if (passthrough != null)
             {
-                if (fullRange)
+                if (backgroundLabel != null)
                 {
-                    RelabelItem(passthrough, "Passthrough", "Sanctum");
+                    RelabelItem(passthrough, "Passthrough", backgroundLabel);
                     RewireToggle(passthrough, manager.SetSanctum, true);
                 }
                 else
@@ -503,7 +584,7 @@ namespace Avengers.Editor
                 RewireToggle(floorItem, manager.SetFloorVisible, true);
 
                 // Clone it for a Hand Repulsors on/off toggle.
-                if (fullRange)
+                if (handRepulsors)
                 {
                     var clone = Object.Instantiate(floorItem.gameObject, floorItem.parent);
                     clone.name = "List Item Hand Repulsors";
@@ -530,15 +611,18 @@ namespace Avengers.Editor
                 RelabelItem(coaching, "Relaunch", "Re-center");
                 RewireButton(coaching, manager.ResetRange);
 
-                // Clone it for a "<other scene> / Go" travel button.
-                if (travel != null)
+                // Clone it for each "<other scene> / Go" travel button.
+                for (var i = 0; i < travel.Length; i++)
                 {
+                    var (portal, label) = travel[i];
+                    if (portal == null)
+                        continue;
                     var clone = Object.Instantiate(coaching.gameObject, coaching.parent);
-                    clone.name = $"List Item {travelLabel}";
-                    clone.transform.SetSiblingIndex(coaching.GetSiblingIndex() + 1);
-                    RelabelItem(clone.transform, "Training Range", travelLabel);
+                    clone.name = $"List Item {label}";
+                    clone.transform.SetSiblingIndex(coaching.GetSiblingIndex() + 1 + i);
+                    RelabelItem(clone.transform, "Training Range", label);
                     RelabelItem(clone.transform, "Re-center", "Go");
-                    RewireButton(clone.transform, travel.Travel);
+                    RewireButton(clone.transform, portal.Travel);
                 }
             }
 
@@ -632,9 +716,9 @@ namespace Avengers.Editor
             rack.SetParent(root, false);
             rack.position = k_RackPosition;
 
-            // Shelf runs from x = -0.7 (shield) to +2.2 (gem gauntlet).
-            Prim(PrimitiveType.Cube, "Shelf", rack, new Vector3(0.75f, 0f, 0f), new Vector3(2.9f, 0.04f, 0.35f), mats["DarkMetal"]);
-            Prim(PrimitiveType.Cube, "Glow Strip", rack, new Vector3(0.75f, 0f, -0.176f), new Vector3(2.9f, 0.012f, 0.004f), mats["Glow"], keepCollider: false);
+            // Shelf runs from x = -0.7 (shield) to +2.7 (bow).
+            Prim(PrimitiveType.Cube, "Shelf", rack, new Vector3(1.0f, 0f, 0f), new Vector3(3.4f, 0.04f, 0.35f), mats["DarkMetal"]);
+            Prim(PrimitiveType.Cube, "Glow Strip", rack, new Vector3(1.0f, 0f, -0.176f), new Vector3(3.4f, 0.012f, 0.004f), mats["Glow"], keepCollider: false);
 
             Label(rack, "SHIELD\n<size=65%>Throw it: bounces & returns</size>", new Vector3(-0.45f, -0.06f, -0.18f), 0.22f, 0.4f);
             Label(rack, "HAMMER\n<size=65%>Throw it: flies back to you\nTrigger: lightning strike</size>", new Vector3(0f, -0.06f, -0.18f), 0.22f, 0.4f);
@@ -642,6 +726,7 @@ namespace Avengers.Editor
             Label(rack, "TIME EYE\n<size=65%>Hold with any weapon. Trigger\n(or hold to your eyes): slow time</size>", new Vector3(0.9f, -0.06f, -0.18f), 0.22f, 0.45f);
             Label(rack, "WEB SHOOTER\n<size=65%>Hold trigger: web a crate,\nswing and let go to throw it</size>", new Vector3(1.4f, -0.06f, -0.18f), 0.22f, 0.45f);
             Label(rack, "GEM GAUNTLET\n<size=65%>Hold trigger: purple beam\n(overheats after 4 s)</size>", new Vector3(1.9f, -0.06f, -0.18f), 0.22f, 0.45f);
+            Label(rack, "BOW\n<size=65%>Other hand: grab the string,\npull back, let go. Or hold trigger</size>", new Vector3(2.45f, -0.06f, -0.18f), 0.22f, 0.45f);
         }
 
         static void BuildShield(Transform root, Dictionary<string, Material> mats, PhysicMaterial bounce, Vector3 position,
@@ -836,6 +921,226 @@ namespace Avengers.Editor
             SetRefArray(gauntlet, "m_Gems", gems.Cast<Object>().ToList());
         }
 
+        // ---------- Bow ----------
+
+        const float k_ArrowLength = 0.72f;
+
+        /// <summary>Arrow visuals (no colliders) along +Z, from <paramref name="start"/> (nock end) for <see cref="k_ArrowLength"/>.</summary>
+        static void BuildArrowVisual(Transform parent, Dictionary<string, Material> mats, float start)
+        {
+            Strut(parent, "Shaft", new Vector3(0f, 0f, start + 0.01f), new Vector3(0f, 0f, start + k_ArrowLength - 0.05f), 0.009f, mats["DarkMetal"]);
+            Deco(PrimitiveType.Cube, "Head", parent, new Vector3(0f, 0f, start + k_ArrowLength - 0.03f), new Vector3(0.016f, 0.016f, 0.06f), mats["Steel"], new Vector3(0f, 0f, 45f));
+            Deco(PrimitiveType.Cube, "Nock", parent, new Vector3(0f, 0f, start + 0.006f), new Vector3(0.012f, 0.012f, 0.014f), mats["Gold"]);
+            for (var i = 0; i < 3; i++)
+            {
+                var deg = i * 120f;
+                var a = deg * Mathf.Deg2Rad;
+                Deco(PrimitiveType.Cube, "Fletching", parent, new Vector3(Mathf.Cos(a) * 0.012f, Mathf.Sin(a) * 0.012f, start + 0.08f),
+                    new Vector3(0.018f, 0.002f, 0.09f), mats["BowPurple"], new Vector3(0f, 0f, deg));
+            }
+        }
+
+        static BowArrow CreateArrowPrefab(Dictionary<string, Material> mats)
+        {
+            var go = new GameObject("Arrow");
+            BuildArrowVisual(go.transform, mats, -k_ArrowLength * 0.5f);
+
+            var capsule = go.AddComponent<CapsuleCollider>();
+            capsule.direction = 2; // along Z
+            capsule.radius = 0.012f;
+            capsule.height = k_ArrowLength;
+
+            var rb = go.AddComponent<Rigidbody>();
+            rb.mass = 0.05f;
+            go.AddComponent<BowArrow>();
+
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.time = 0.12f;
+            trail.widthMultiplier = 0.012f;
+            trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            trail.sharedMaterial = mats["Web"];
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            foreach (var r in go.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{k_PrefabDir}/Arrow.prefab");
+            Object.DestroyImmediate(go);
+            return prefab.GetComponent<BowArrow>();
+        }
+
+        /// <summary>
+        /// Purple recurve bow standing on the end of the rack: grip at the origin, shooting along +Z, limbs
+        /// along Y, string behind (-Z). Comes with its string grab point (<see cref="BowNock"/>, kept outside
+        /// the bow so the other hand grabs the string, not the bow), a nocked arrow, the aim arc and the
+        /// landing reticle.
+        /// </summary>
+        static void BuildBow(Transform root, Dictionary<string, Material> mats, BowArrow arrowPrefab, Vector3 position)
+        {
+            var bow = new GameObject("Bow");
+            bow.transform.SetParent(root, false);
+            bow.transform.position = position;
+            var t = bow.transform;
+            var purple = mats["BowPurple"];
+
+            // Riser: grip, with the upper section offset to one side to leave a window for the arrow.
+            Deco(PrimitiveType.Cube, "Grip", t, new Vector3(0f, -0.02f, 0.01f), new Vector3(0.035f, 0.16f, 0.045f), purple);
+            Deco(PrimitiveType.Cube, "Grip Wrap", t, new Vector3(0f, -0.02f, 0.005f), new Vector3(0.042f, 0.1f, 0.05f), mats["Leather"]);
+            Deco(PrimitiveType.Cube, "Sight Window", t, new Vector3(0.03f, 0.1f, 0.01f), new Vector3(0.025f, 0.12f, 0.045f), purple);
+            Deco(PrimitiveType.Cube, "Arrow Shelf", t, new Vector3(0.012f, 0.055f, 0.01f), new Vector3(0.03f, 0.008f, 0.04f), mats["Gold"]);
+
+            // Limbs curve back toward the string, then flick forward at the tips (recurve).
+            const int steps = 6;
+            Vector3 LimbPoint(float u, float side) =>
+                new Vector3(0f, side * (0.12f + 0.42f * u), -0.18f * u * u + 0.025f * Mathf.Sin(Mathf.PI * u));
+            Transform topTip = null, bottomTip = null;
+            foreach (var side in new[] { 1f, -1f })
+            {
+                Strut(t, "Limb Root", new Vector3(side > 0 ? 0.03f : 0f, side * 0.15f, 0.01f), LimbPoint(0f, side), 0.035f, purple, 0.02f);
+                for (var i = 0; i < steps; i++)
+                    Strut(t, "Limb", LimbPoint(i / (float)steps, side), LimbPoint((i + 1) / (float)steps, side), 0.03f, purple, 0.014f);
+                var end = LimbPoint(1f, side);
+                var flick = end + new Vector3(0f, side * 0.04f, 0.035f);
+                Strut(t, "Recurve", end, flick, 0.026f, purple, 0.012f);
+                Deco(PrimitiveType.Sphere, "Tip Cap", t, flick, Vector3.one * 0.022f, mats["Gold"]);
+
+                var tip = new GameObject(side > 0 ? "Top Tip" : "Bottom Tip").transform;
+                tip.SetParent(t, false);
+                tip.localPosition = flick;
+                if (side > 0) topTip = tip; else bottomTip = tip;
+            }
+
+            // String rest: on the straight tip-to-tip line, at arrow height (just above the grip).
+            var stringZ = topTip.localPosition.z;
+            var rest = new GameObject("String Rest").transform;
+            rest.SetParent(t, false);
+            rest.localPosition = new Vector3(0f, 0.06f, stringZ);
+
+            var stringGo = new GameObject("String");
+            stringGo.transform.SetParent(t, false);
+            var bowString = stringGo.AddComponent<LineRenderer>();
+            bowString.useWorldSpace = true;
+            bowString.positionCount = 3;
+            bowString.SetPositions(new[] { topTip.position, rest.position, bottomTip.position });
+            bowString.widthMultiplier = 0.004f;
+            bowString.sharedMaterial = mats["Web"];
+            bowString.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var nocked = new GameObject("Nocked Arrow").transform;
+            nocked.SetParent(t, false);
+            nocked.localPosition = rest.localPosition;
+            BuildArrowVisual(nocked, mats, 0f);
+
+            // Dashed flight-path arc (world space, shown while drawing)
+            var arcGo = new GameObject("Aim Arc");
+            arcGo.transform.SetParent(t, false);
+            var arc = arcGo.AddComponent<LineRenderer>();
+            arc.useWorldSpace = true;
+            arc.positionCount = 0;
+            arc.widthMultiplier = 0.012f;
+            arc.widthCurve = AnimationCurve.Linear(0f, 0.6f, 1f, 1.4f);
+            arc.textureMode = LineTextureMode.Tile;
+            arc.sharedMaterial = CreateAimArcMaterial(mats["AimArc"]);
+            arc.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            arc.receiveShadows = false;
+            arc.enabled = false;
+
+            var box = bow.AddComponent<BoxCollider>(); // the grip only: reaching for the string mustn't grab the bow
+            box.center = new Vector3(0.01f, 0.02f, 0.01f);
+            box.size = new Vector3(0.08f, 0.3f, 0.08f);
+
+            var grip = new GameObject("Grip Attach").transform;
+            grip.SetParent(t, false);
+            grip.localPosition = new Vector3(0f, -0.02f, 0f);
+
+            var weapon = AddWeapon(bow, mass: 0.6f);
+            weapon.attachTransform = grip;
+            weapon.useDynamicAttach = false;
+            SetBool(weapon, "m_ReturnToHand", false); // let go and it floats back to the rack
+            SetBool(weapon, "m_KeepFirstHand", true);  // the other hand pulls the string, it can't take the bow
+            SetFloat(weapon, "m_ThrowSpeedMultiplier", 1f);
+            SetFloat(weapon, "m_ReturnDelay", 2f);
+
+            // String grab point: separate object (not under the bow) that the bow script moves along.
+            var nockGo = new GameObject("Bow String Grab");
+            nockGo.transform.SetParent(root, false);
+            nockGo.transform.SetPositionAndRotation(rest.position, rest.rotation);
+            var sphere = nockGo.AddComponent<SphereCollider>();
+            sphere.radius = 0.08f;
+            var nockBody = nockGo.AddComponent<Rigidbody>();
+            nockBody.isKinematic = true;
+            nockBody.useGravity = false;
+            var nock = nockGo.AddComponent<BowNock>();
+            SetRef(nock, "m_Bow", weapon);
+
+            var reticle = BuildReticle(root, mats);
+
+            foreach (var r in bow.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var archery = bow.AddComponent<ArcheryBow>();
+            SetRef(archery, "m_ArrowPrefab", arrowPrefab);
+            SetRef(archery, "m_Nock", nock);
+            SetRef(archery, "m_StringRest", rest);
+            SetRef(archery, "m_TopTip", topTip);
+            SetRef(archery, "m_BottomTip", bottomTip);
+            SetRef(archery, "m_String", bowString);
+            SetRef(archery, "m_NockedArrow", nocked);
+            SetFloat(archery, "m_ArrowLength", k_ArrowLength);
+            SetRef(archery, "m_Reticle", reticle);
+            SetRef(archery, "m_Arc", arc);
+        }
+
+        /// <summary>Landing reticle: two rings, four ticks and a centre dot in the local XY plane. Coloured at runtime.</summary>
+        static Transform BuildReticle(Transform root, Dictionary<string, Material> mats)
+        {
+            var reticle = new GameObject("Bow Reticle").transform;
+            reticle.SetParent(root, false);
+            var mat = mats["Reticle"];
+            Ring(reticle, "Outer Ring", 0.1f, 28, 0.012f, 0.004f, mat);
+            Ring(reticle, "Inner Ring", 0.045f, 16, 0.008f, 0.004f, mat);
+            Deco(PrimitiveType.Sphere, "Dot", reticle, Vector3.zero, new Vector3(0.018f, 0.018f, 0.004f), mat);
+            for (var i = 0; i < 4; i++)
+            {
+                var deg = i * 90f;
+                var a = deg * Mathf.Deg2Rad;
+                Deco(PrimitiveType.Cube, "Tick", reticle, new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * 0.13f,
+                    new Vector3(0.01f, 0.04f, 0.004f), mat, new Vector3(0f, 0f, deg - 90f));
+            }
+            foreach (var r in reticle.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return reticle;
+        }
+
+        /// <summary>Gives the aim-arc material a dash texture, tiled about 12 dashes per metre along the line.</summary>
+        static Material CreateAimArcMaterial(Material mat)
+        {
+            var dir = k_Root + "/Textures";
+            EnsureFolder(dir);
+            var path = dir + "/AimDash.png";
+            var tex = new Texture2D(8, 1, TextureFormat.RGBA32, false);
+            for (var x = 0; x < 8; x++)
+                tex.SetPixel(x, 0, x < 5 ? Color.white : new Color(1f, 1f, 1f, 0f));
+            File.WriteAllBytes(path, tex.EncodeToPNG());
+            Object.DestroyImmediate(tex);
+            AssetDatabase.ImportAsset(path);
+            if (AssetImporter.GetAtPath(path) is TextureImporter importer)
+            {
+                importer.alphaIsTransparency = true;
+                importer.wrapMode = TextureWrapMode.Repeat;
+                importer.filterMode = FilterMode.Point;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
+            mat.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(path));
+            mat.SetTextureScale("_BaseMap", new Vector2(12f, 1f));
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         // ---------- Shield range ----------
 
         /// <summary>
@@ -943,13 +1248,921 @@ namespace Avengers.Editor
             SetRef(target, "m_DebrisMaterial", mats["Drone"]);
         }
 
+        // ---------- Doom fight ----------
+
+        /// <summary>Glowing green bolt with a white core and a trail. Trigger collider, a bit larger than it looks so it's easy to shoot down.</summary>
+        static DoomBolt CreateDoomBoltPrefab(Dictionary<string, Material> mats)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = "DoomBolt";
+            go.transform.localScale = Vector3.one * 0.14f;
+            go.GetComponent<Renderer>().sharedMaterial = mats["DoomGlow"];
+            var sphere = go.GetComponent<SphereCollider>();
+            sphere.isTrigger = true;
+            sphere.radius = 1f; // 0.14 m in the world: twice the visible radius
+
+            Prim(PrimitiveType.Sphere, "Core", go.transform, Vector3.zero, Vector3.one * 0.5f, mats["BeamCore"], keepCollider: false);
+
+            var rb = go.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+            go.AddComponent<DoomBolt>();
+
+            var trail = go.AddComponent<TrailRenderer>();
+            trail.time = 0.25f;
+            trail.widthMultiplier = 0.1f;
+            trail.widthCurve = AnimationCurve.Linear(0f, 1f, 1f, 0f);
+            trail.sharedMaterial = mats["DoomGlow"];
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var prefab = PrefabUtility.SaveAsPrefabAsset(go, $"{k_PrefabDir}/DoomBolt.prefab");
+            Object.DestroyImmediate(go);
+            return prefab.GetComponent<DoomBolt>();
+        }
+
+        /// <summary>
+        /// Doctor Doom from primitives: steel armour, green tunic, hooded green cloak, a steel face mask with
+        /// glowing eye slits and a mouth grille. Levitates on a glowing ring. Faces its local +Z (turned
+        /// toward the player). The right arm raises to cast; a force-field sphere is hidden until he's angry.
+        /// </summary>
+        static DoomBoss BuildDoomBoss(Transform root, Dictionary<string, Material> mats, DoomBolt bolt, Vector3 position)
+        {
+            var doom = new GameObject("Doctor Doom");
+            doom.transform.SetParent(root, false);
+            doom.transform.localPosition = position;
+            doom.transform.localRotation = Quaternion.LookRotation(new Vector3(-position.x, 0f, -position.z));
+            var d = doom.transform;
+
+            // One collider for the whole body: everything that hits it counts.
+            var capsule = doom.AddComponent<CapsuleCollider>();
+            capsule.center = new Vector3(0f, 1.0f, 0f);
+            capsule.height = 2.0f;
+            capsule.radius = 0.32f;
+            var rb = doom.AddComponent<Rigidbody>();
+            rb.isKinematic = true;
+            rb.useGravity = false;
+            rb.interpolation = RigidbodyInterpolation.Interpolate;
+
+            var body = new GameObject("Body").transform;
+            body.SetParent(d, false);
+
+            GameObject P(PrimitiveType t, string n, Transform p, Vector3 c, Vector3 s, string m, Vector3? e = null) =>
+                Prim(t, n, p, c, s, mats[m], e, keepCollider: false);
+
+            // Legs and boots (armoured)
+            foreach (var side in new[] { -1f, 1f })
+            {
+                P(PrimitiveType.Cube, "Boot", body, new Vector3(0.1f * side, 0.07f, 0.03f), new Vector3(0.13f, 0.14f, 0.27f), "Steel");
+                P(PrimitiveType.Capsule, "Leg", body, new Vector3(0.1f * side, 0.48f, 0f), new Vector3(0.14f, 0.4f, 0.14f), "Steel");
+            }
+
+            // Tunic, belt, skirt
+            var torso = new GameObject("Torso").transform;
+            torso.SetParent(body, false);
+            torso.localPosition = new Vector3(0f, 1.22f, 0f);
+            P(PrimitiveType.Cube, "Tunic", torso, Vector3.zero, new Vector3(0.44f, 0.6f, 0.26f), "DoomGreen");
+            P(PrimitiveType.Cube, "Belt", torso, new Vector3(0f, -0.27f, 0f), new Vector3(0.46f, 0.07f, 0.28f), "Leather");
+            P(PrimitiveType.Cube, "Buckle", torso, new Vector3(0f, -0.27f, 0.142f), new Vector3(0.08f, 0.06f, 0.01f), "Gold");
+            foreach (var side in new[] { -1f, 1f })
+                P(PrimitiveType.Cube, "Pouch", torso, new Vector3(0.14f * side, -0.31f, 0.14f), new Vector3(0.07f, 0.08f, 0.04f), "Leather");
+            P(PrimitiveType.Cube, "Skirt", body, new Vector3(0f, 0.76f, 0f), new Vector3(0.47f, 0.4f, 0.29f), "DoomGreen");
+            P(PrimitiveType.Cube, "Skirt Split", body, new Vector3(0f, 0.7f, 0.146f), new Vector3(0.015f, 0.3f, 0.005f), "StoneDark");
+
+            // Cloak: back panel + side drapes
+            P(PrimitiveType.Cube, "Cloak Back", body, new Vector3(0f, 0.95f, -0.19f), new Vector3(0.6f, 1.55f, 0.04f), "DoomGreen", new Vector3(6f, 0f, 0f));
+            foreach (var side in new[] { -1f, 1f })
+                P(PrimitiveType.Cube, "Cloak Drape", body, new Vector3(0.29f * side, 1.0f, -0.08f), new Vector3(0.04f, 1.3f, 0.24f), "DoomGreen", new Vector3(0f, 0f, -4f * side));
+
+            // Shoulders
+            foreach (var side in new[] { -1f, 1f })
+                P(PrimitiveType.Sphere, "Pauldron", body, new Vector3(0.26f * side, 1.5f, 0f), new Vector3(0.2f, 0.13f, 0.2f), "Steel");
+
+            // Arms: armoured, green sleeve caps, flared gauntlet cuffs. The right arm casts.
+            Transform castMuzzle = null, chargeOrb = null;
+            Transform Arm(string name, float side)
+            {
+                var pivot = new GameObject(name).transform;
+                pivot.SetParent(body, false);
+                pivot.localPosition = new Vector3(0.29f * side, 1.45f, 0f);
+                pivot.localRotation = Quaternion.Euler(0f, 0f, 8f * side);
+                P(PrimitiveType.Capsule, "Sleeve Cap", pivot, new Vector3(0f, -0.1f, 0f), new Vector3(0.15f, 0.12f, 0.15f), "DoomGreen");
+                P(PrimitiveType.Capsule, "Arm", pivot, new Vector3(0f, -0.3f, 0f), new Vector3(0.12f, 0.3f, 0.12f), "Steel");
+                P(PrimitiveType.Cylinder, "Gauntlet Cuff", pivot, new Vector3(0f, -0.52f, 0f), new Vector3(0.14f, 0.06f, 0.14f), "DarkMetal");
+                P(PrimitiveType.Sphere, "Hand", pivot, new Vector3(0f, -0.66f, 0f), Vector3.one * 0.1f, "Steel");
+
+                var muzzle = new GameObject("Muzzle").transform;
+                muzzle.SetParent(pivot, false);
+                muzzle.localPosition = new Vector3(0f, -0.76f, 0f);
+                if (side > 0f)
+                {
+                    castMuzzle = muzzle;
+                    var orb = P(PrimitiveType.Sphere, "Charge Orb", muzzle, Vector3.zero, Vector3.one * 0.05f, "DoomGlow");
+                    chargeOrb = orb.transform;
+                }
+                return pivot;
+            }
+            Arm("Left Arm", -1f);
+            var castArm = Arm("Right Arm", 1f);
+
+            // Neck, hood and mask
+            P(PrimitiveType.Cylinder, "Neck", body, new Vector3(0f, 1.53f, 0f), new Vector3(0.11f, 0.05f, 0.11f), "DarkMetal");
+            var head = new GameObject("Head").transform;
+            head.SetParent(body, false);
+            head.localPosition = new Vector3(0f, 1.57f, 0f);
+            P(PrimitiveType.Sphere, "Hood", head, new Vector3(0f, 0.17f, -0.06f), new Vector3(0.29f, 0.34f, 0.27f), "DoomGreen");
+            P(PrimitiveType.Cube, "Hood Drape", head, new Vector3(0f, 0.0f, -0.09f), new Vector3(0.3f, 0.16f, 0.18f), "DoomGreen");
+            P(PrimitiveType.Sphere, "Mask", head, new Vector3(0f, 0.13f, 0.02f), new Vector3(0.2f, 0.25f, 0.2f), "Steel");
+            P(PrimitiveType.Cube, "Brow", head, new Vector3(0f, 0.185f, 0.1f), new Vector3(0.13f, 0.014f, 0.02f), "Steel");
+            P(PrimitiveType.Cube, "Nose Ridge", head, new Vector3(0f, 0.12f, 0.115f), new Vector3(0.02f, 0.06f, 0.015f), "Steel");
+            foreach (var side in new[] { -1f, 1f })
+            {
+                P(PrimitiveType.Cube, "Eye Slit", head, new Vector3(0.04f * side, 0.16f, 0.108f), new Vector3(0.045f, 0.013f, 0.012f), "DoomGlow");
+                P(PrimitiveType.Sphere, "Rivet", head, new Vector3(0.08f * side, 0.1f, 0.075f), Vector3.one * 0.012f, "DarkMetal");
+                P(PrimitiveType.Sphere, "Rivet", head, new Vector3(0.075f * side, 0.18f, 0.075f), Vector3.one * 0.012f, "DarkMetal");
+            }
+            P(PrimitiveType.Cube, "Mouth Slit", head, new Vector3(0f, 0.07f, 0.104f), new Vector3(0.07f, 0.008f, 0.012f), "DarkMetal");
+            for (var i = 0; i < 4; i++)
+                P(PrimitiveType.Cube, "Grille", head, new Vector3(-0.024f + i * 0.016f, 0.055f, 0.1f), new Vector3(0.006f, 0.03f, 0.01f), "DarkMetal");
+
+            // Levitation ring under his feet
+            var ring = Ring(body, "Levitation Ring", 0.32f, 20, 0.02f, 0.01f, mats["DoomGlow"]);
+            ring.localPosition = new Vector3(0f, -0.04f, 0f);
+            ring.localRotation = Quaternion.Euler(90f, 0f, 0f);
+            Spin(ring.gameObject, 60f);
+
+            // Force field (enraged phase), hidden until used
+            var field = P(PrimitiveType.Sphere, "Force Field", d, new Vector3(0f, 1.0f, 0f), Vector3.one * 2.3f, "ForceField");
+            field.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            field.SetActive(false);
+
+            // Speech bubble
+            var speechGo = new GameObject("Speech");
+            speechGo.transform.SetParent(d, false);
+            speechGo.transform.localPosition = new Vector3(0f, 2.45f, 0f);
+            var speech = AddText(speechGo, "", 0.55f, new Vector2(1.8f, 0.45f));
+            speech.color = new Color(0.6f, 1f, 0.55f);
+
+            foreach (var r in body.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // cheaper on Quest
+
+            var boss = doom.AddComponent<DoomBoss>();
+            SetRef(boss, "m_BoltPrefab", bolt);
+            SetRef(boss, "m_Muzzle", castMuzzle);
+            SetRef(boss, "m_CastArm", castArm);
+            SetRef(boss, "m_ChargeOrb", chargeOrb);
+            SetRef(boss, "m_ForceField", field);
+            SetRef(boss, "m_Visual", body);
+            SetRef(boss, "m_Speech", speech);
+            SetRef(boss, "m_DebrisMaterial", mats["Steel"]);
+            SetInt(boss, "m_DebrisCount", 24);
+            return boss;
+        }
+
+        /// <summary>
+        /// Status board up on the right, angled toward the player: title + message, Doom's health bar (red)
+        /// and yours (blue). Carries the <see cref="DoomFightManager"/>.
+        /// </summary>
+        static DoomFightManager BuildDoomBoard(Transform root, Dictionary<string, Material> mats, DoomBoss boss)
+        {
+            var board = new GameObject("Doom Board").transform;
+            board.SetParent(root, false);
+            var position = new Vector3(3.3f, 3.5f, 7.5f);
+            board.localPosition = position;
+            board.localRotation = Quaternion.LookRotation(new Vector3(position.x, 0f, position.z)); // text reads toward the player
+
+            const float barWidth = 3.2f;
+            Prim(PrimitiveType.Cube, "Backing", board, new Vector3(0f, -0.05f, 0.08f), new Vector3(barWidth + 1.4f, 1.9f, 0.05f), mats["StoneDark"], keepCollider: false);
+
+            var titleGo = new GameObject("Status");
+            titleGo.transform.SetParent(board, false);
+            titleGo.transform.localPosition = new Vector3(0f, 0.4f, 0f);
+            var status = AddText(titleGo, "DOCTOR DOOM", 2.6f, new Vector2(barWidth + 1.2f, 0.9f));
+            status.color = new Color(0.6f, 1f, 0.55f);
+
+            Transform Bar(string name, float y, Material fillMat)
+            {
+                var label = Label(board, name, new Vector3(-barWidth / 2f - 0.4f, y, 0f), 1.6f, 0.7f);
+                label.color = Color.white;
+                Prim(PrimitiveType.Cube, $"{name} Bar Back", board, new Vector3(0f, y, 0.02f), new Vector3(barWidth, 0.18f, 0.03f), mats["DarkMetal"], keepCollider: false);
+                var pivot = new GameObject($"{name} Bar Fill").transform;
+                pivot.SetParent(board, false);
+                pivot.localPosition = new Vector3(-barWidth / 2f, y, -0.01f);
+                Prim(PrimitiveType.Cube, "Fill", pivot, new Vector3(barWidth / 2f, 0f, 0f), new Vector3(barWidth, 0.14f, 0.03f), fillMat, keepCollider: false);
+                return pivot;
+            }
+            var bossBar = Bar("DOOM", -0.3f, mats["GemRed"]);
+            var playerBar = Bar("YOU", -0.65f, mats["Glow"]);
+
+            foreach (var r in board.GetComponentsInChildren<Renderer>(true))
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+
+            var fight = board.gameObject.AddComponent<DoomFightManager>();
+            SetRef(fight, "m_Boss", boss);
+            SetRef(fight, "m_Status", status);
+            SetRef(fight, "m_BossBarFill", bossBar);
+            SetRef(fight, "m_PlayerBarFill", playerBar);
+            SetRef(fight, "m_DamageFlashMaterial", mats["DamageFlash"]);
+            return fight;
+        }
+
+        static void BuildDoomHelp(Transform root)
+        {
+            var help = Label(root,
+                "<b>FIGHT DOCTOR DOOM</b>\n" +
+                "- Grab weapons off the rack: every one of them hurts him\n" +
+                "- He fires green bolts at you. Step aside or duck,\n  block them with the shield, or shoot them down\n" +
+                "- Five hits and you're out. He has 24 health\n" +
+                "- Below half health he fires triple volleys and raises a\n  force field: hits bounce off until it drops\n" +
+                "- The bow is great at range: the ring shows where\n  your arrow will land (red = target, orange = crate)\n" +
+                "- The Time Eye slows his bolts too\n" +
+                "- Hand menu: Recall, Re-center (restarts the fight),\n  Doom's Court on/off, Test Range: Go",
+                new Vector3(-1.2f, 1.4f, 1.3f), 0.3f, 1.0f);
+            help.alignment = TextAlignmentOptions.Left;
+            var p = help.transform.position;
+            help.transform.rotation = Quaternion.LookRotation(new Vector3(p.x, 0f, p.z));
+        }
+
+        /// <summary>
+        /// Original stone throne room around the fight: flagstone floor, stone walls and ceiling, green
+        /// carpet up to a throne on a stepped dais, pillars with green-flame braziers, banners and a slowly
+        /// turning glowing ring above the throne. No colliders. Toggled by the hand menu like the Sanctum.
+        /// </summary>
+        static GameObject BuildDoomCourt(Transform root, Dictionary<string, Material> mats)
+        {
+            var court = new GameObject("Doom's Court").transform;
+            court.SetParent(root, false);
+
+            const float minX = -7f, maxX = 7f, minZ = -4f, maxZ = 13f, height = 8f;
+            const float width = maxX - minX, depth = maxZ - minZ, midZ = (minZ + maxZ) * 0.5f;
+
+            GameObject Box(string n, Transform p, Vector3 c, Vector3 s, string m, Vector3? euler = null) =>
+                Prim(PrimitiveType.Cube, n, p, c, s, mats[m], euler, keepCollider: false);
+
+            var room = new GameObject("Room").transform;
+            room.SetParent(court, false);
+
+            // Flagstone floor
+            Box("Floor", room, new Vector3(0f, -0.026f, midZ), new Vector3(width, 0.05f, depth), "Stone");
+            for (var x = minX + 1f; x < maxX - 0.01f; x += 1f)
+                Box("Floor Seam", room, new Vector3(x, 0.0005f, midZ), new Vector3(0.03f, 0.001f, depth), "StoneDark");
+            for (var z = minZ + 1f; z < maxZ - 0.01f; z += 1f)
+                Box("Floor Seam", room, new Vector3(0f, 0.0005f, z), new Vector3(width, 0.001f, 0.03f), "StoneDark");
+
+            // Walls, base band, ceiling
+            Box("Back Wall", room, new Vector3(0f, height / 2f, maxZ + 0.1f), new Vector3(width, height, 0.2f), "Stone");
+            Box("Front Wall", room, new Vector3(0f, height / 2f, minZ - 0.1f), new Vector3(width, height, 0.2f), "Stone");
+            Box("Left Wall", room, new Vector3(minX - 0.1f, height / 2f, midZ), new Vector3(0.2f, height, depth), "Stone");
+            Box("Right Wall", room, new Vector3(maxX + 0.1f, height / 2f, midZ), new Vector3(0.2f, height, depth), "Stone");
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var wallX = side < 0 ? minX : maxX;
+                Box("Base Band", room, new Vector3(wallX - 0.03f * side, 0.5f, midZ), new Vector3(0.06f, 1f, depth), "StoneDark");
+                Box("Cornice", room, new Vector3(wallX - 0.08f * side, height - 0.2f, midZ), new Vector3(0.16f, 0.3f, depth), "StoneDark");
+            }
+            Box("Base Band", room, new Vector3(0f, 0.5f, maxZ - 0.03f), new Vector3(width, 1f, 0.06f), "StoneDark");
+            Box("Base Band", room, new Vector3(0f, 0.5f, minZ + 0.03f), new Vector3(width, 1f, 0.06f), "StoneDark");
+            Box("Ceiling", room, new Vector3(0f, height + 0.1f, midZ), new Vector3(width + 0.4f, 0.2f, depth + 0.4f), "StoneDark");
+            for (var z = minZ + 2f; z < maxZ; z += 3f)
+                Box("Ceiling Rib", room, new Vector3(0f, height - 0.15f, z), new Vector3(width, 0.3f, 0.4f), "Stone");
+
+            // Green carpet from the player to the throne (just under the training-floor grid)
+            Box("Carpet", room, new Vector3(0f, 0.001f, 4.5f), new Vector3(2.2f, 0.002f, 9f), "DoomGreen");
+            foreach (var side in new[] { -1f, 1f })
+                Box("Carpet Border", room, new Vector3(1.07f * side, 0.0015f, 4.5f), new Vector3(0.06f, 0.003f, 9f), "Gold");
+
+            // Pillars, each with a green-flame brazier beside it
+            foreach (var x in new[] { minX + 1.3f, maxX - 1.3f })
+                foreach (var z in new[] { 0.5f, 4.5f, 8.5f })
+                {
+                    Prim(PrimitiveType.Cylinder, "Pillar", room, new Vector3(x, height / 2f, z), new Vector3(0.7f, height / 2f, 0.7f), mats["Stone"], keepCollider: false);
+                    Box("Pillar Base", room, new Vector3(x, 0.15f, z), new Vector3(0.95f, 0.3f, 0.95f), "StoneDark");
+                    Box("Pillar Capital", room, new Vector3(x, height - 0.45f, z), new Vector3(0.95f, 0.25f, 0.95f), "StoneDark");
+                    BuildBrazier(room, mats, new Vector3(x - Mathf.Sign(x) * 0.8f, 0f, z));
+                }
+
+            // Banners on the side walls and either side of the throne
+            foreach (var side in new[] { -1f, 1f })
+            {
+                foreach (var z in new[] { 2.5f, 6.5f })
+                    BuildBanner(room, mats, new Vector3((side < 0 ? minX : maxX) - 0.05f * side, 4.2f, z), Quaternion.Euler(0f, 90f * side, 0f));
+                BuildBanner(room, mats, new Vector3(2.6f * side, 4.2f, maxZ - 0.05f), Quaternion.identity);
+            }
+
+            // Stepped dais and throne
+            var throne = new GameObject("Throne").transform;
+            throne.SetParent(court, false);
+            throne.localPosition = new Vector3(0f, 0f, 10.8f);
+            for (var i = 0; i < 3; i++)
+            {
+                var top = (i + 1) * 0.2f;
+                Box("Dais Step", throne, new Vector3(0f, top / 2f, 0.3f * (i + 1) - 0.3f), new Vector3(4f - i * 0.8f, top, 2.4f - i * 0.6f), i % 2 == 0 ? "StoneDark" : "Stone");
+            }
+            Box("Seat", throne, new Vector3(0f, 0.85f, 0.7f), new Vector3(1f, 0.5f, 0.8f), "Stone");
+            Box("Cushion", throne, new Vector3(0f, 1.12f, 0.68f), new Vector3(0.85f, 0.06f, 0.7f), "DoomGreen");
+            Box("Back", throne, new Vector3(0f, 1.9f, 1.05f), new Vector3(1.1f, 2.6f, 0.2f), "Stone");
+            Box("Back Panel", throne, new Vector3(0f, 1.85f, 0.94f), new Vector3(0.8f, 2.1f, 0.02f), "DoomGreen");
+            Box("Back Trim", throne, new Vector3(0f, 3.22f, 1.0f), new Vector3(1.2f, 0.08f, 0.24f), "Gold");
+            foreach (var side in new[] { -1f, 1f })
+            {
+                Box("Armrest", throne, new Vector3(0.55f * side, 1.2f, 0.65f), new Vector3(0.15f, 0.12f, 0.8f), "Stone");
+                Box("Armrest Trim", throne, new Vector3(0.55f * side, 1.27f, 0.65f), new Vector3(0.16f, 0.02f, 0.82f), "Gold");
+                Prim(PrimitiveType.Sphere, "Finial", throne, new Vector3(0.5f * side, 3.3f, 1.05f), Vector3.one * 0.16f, mats["DoomGlow"], keepCollider: false);
+            }
+
+            BuildTrophies(court, mats);
+
+            // Slowly turning glowing ring above the throne
+            var seal = Ring(court, "Throne Seal", 1.3f, 40, 0.06f, 0.04f, mats["DoomGlow"]);
+            seal.localPosition = new Vector3(0f, 5.6f, maxZ - 0.08f);
+            Spin(seal.gameObject, 10f);
+            var inner = Ring(seal, "Throne Seal Inner", 1.05f, 32, 0.03f, 0.04f, mats["DoomGlow"]);
+            Spin(inner.gameObject, -18f);
+
+            // Lighting (dark room, MoodLighting dims the rest): a soft pool on the player and weapon rack so
+            // the weapons pop, strong green over the throne, and green light spilling from two braziers.
+            void PointLight(string n, Vector3 p, Color c, float range, float intensity)
+            {
+                var go = new GameObject(n);
+                go.transform.SetParent(court, false);
+                go.transform.localPosition = p;
+                var l = go.AddComponent<Light>();
+                l.type = LightType.Point;
+                l.color = c;
+                l.range = range;
+                l.intensity = intensity;
+                l.shadows = LightShadows.None;
+            }
+            PointLight("Rack Light", new Vector3(0.8f, 2.6f, 0.6f), new Color(0.85f, 0.9f, 1f), 4.5f, 1.1f);
+            PointLight("Throne Light", new Vector3(0f, 4f, 8.5f), new Color(0.4f, 1f, 0.45f), 9f, 3f);
+            foreach (var side in new[] { -1f, 1f })
+                PointLight("Brazier Light", new Vector3(side * 4.9f, 1.6f, 4.5f), new Color(0.35f, 1f, 0.4f), 4f, 1.6f);
+            court.gameObject.AddComponent<MoodLighting>();
+
+            foreach (var r in court.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+            return court.gameObject;
+        }
+
+        static void BuildBrazier(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var brazier = new GameObject("Brazier").transform;
+            brazier.SetParent(parent, false);
+            brazier.localPosition = position;
+            Prim(PrimitiveType.Cylinder, "Stand", brazier, new Vector3(0f, 0.5f, 0f), new Vector3(0.08f, 0.5f, 0.08f), mats["DarkMetal"], keepCollider: false);
+            Prim(PrimitiveType.Cylinder, "Foot", brazier, new Vector3(0f, 0.03f, 0f), new Vector3(0.35f, 0.03f, 0.35f), mats["DarkMetal"], keepCollider: false);
+            Prim(PrimitiveType.Cylinder, "Bowl", brazier, new Vector3(0f, 1.05f, 0f), new Vector3(0.45f, 0.07f, 0.45f), mats["DarkMetal"], keepCollider: false);
+            var flame = new GameObject("Flame").transform;
+            flame.SetParent(brazier, false);
+            flame.localPosition = new Vector3(0f, 1.2f, 0f);
+            Prim(PrimitiveType.Sphere, "Flame Low", flame, Vector3.zero, new Vector3(0.3f, 0.22f, 0.3f), mats["DoomGlow"], keepCollider: false);
+            Prim(PrimitiveType.Sphere, "Flame High", flame, new Vector3(0f, 0.14f, 0f), new Vector3(0.16f, 0.25f, 0.16f), mats["DoomGlow"], keepCollider: false);
+            var flicker = Spin(flame.gameObject, 90f);
+            SetVector3(flicker, "m_Axis", Vector3.up);
+            SetFloat(flicker, "m_BobHeight", 0.03f);
+            SetFloat(flicker, "m_BobSpeed", 7f);
+        }
+
+        // ---------- Doom's trophies ----------
+
+        /// <summary>
+        /// Wrecked gear of the heroes Doom has beaten, displayed around his throne room (all clear of the
+        /// fight area in the middle). Decoration only: no colliders.
+        /// Avengers: cracked shield, chained hammer, smashed red-and-gold armour, snapped bow, torn webbing.
+        /// Fantastic Four: crashed flying pod, orange rock rubble, a flame trapped in a jar, a limp
+        /// stretched-out arm on the throne steps, and an empty (invisible?) suit among force-field shards.
+        /// </summary>
+        static void BuildTrophies(Transform court, Dictionary<string, Material> mats)
+        {
+            var trophies = new GameObject("Trophies").transform;
+            trophies.SetParent(court, false);
+
+            // Avengers
+            BuildBrokenShield(trophies, mats, new Vector3(-3.1f, 0f, 9.9f));
+            BuildChainedHammer(trophies, mats, new Vector3(3.1f, 0f, 9.9f));
+            BuildWreckedArmor(trophies, mats, new Vector3(-3.9f, 0f, 3.4f));
+            BuildBrokenBow(trophies, mats, new Vector3(3.9f, 0f, 3.0f));
+            BuildTornWeb(trophies, mats, new Vector3(6.88f, 1.6f, 2.5f));
+
+            // Fantastic Four
+            BuildCrashedPod(trophies, mats, new Vector3(-3.8f, 0f, 6.6f));
+            BuildRockRubble(trophies, mats, new Vector3(4.0f, 0f, 6.2f));
+            BuildFlameJar(trophies, mats, new Vector3(-0.95f, 0.6f, 11.35f));
+            BuildStretchedArm(trophies, mats);
+            BuildEmptySuit(trophies, mats, new Vector3(4.6f, 0f, 11.0f));
+        }
+
+        /// <summary>Empty group at <paramref name="position"/> whose +Z faces the player.</summary>
+        static Transform TrophyGroup(Transform parent, string name, Vector3 position)
+        {
+            var g = new GameObject(name).transform;
+            g.SetParent(parent, false);
+            g.localPosition = position;
+            var toPlayer = new Vector3(-position.x, 0f, -position.z);
+            g.localRotation = toPlayer.sqrMagnitude > 0.01f ? Quaternion.LookRotation(toPlayer) : Quaternion.identity;
+            return g;
+        }
+
+        static GameObject Deco(PrimitiveType type, string name, Transform parent, Vector3 pos, Vector3 scale, Material mat, Vector3? euler = null) =>
+            Prim(type, name, parent, pos, scale, mat, euler, keepCollider: false);
+
+        /// <summary>Box stretched from <paramref name="a"/> to <paramref name="b"/> (parent space): rods, strands, cracks.</summary>
+        static GameObject Strut(Transform parent, string name, Vector3 a, Vector3 b, float thickness, Material mat, float depth = -1f)
+        {
+            var d = b - a;
+            var go = Deco(PrimitiveType.Cube, name, parent, (a + b) * 0.5f,
+                new Vector3(thickness, depth > 0f ? depth : thickness, Mathf.Max(d.magnitude, 0.001f)), mat);
+            if (d.sqrMagnitude > 0.000001f)
+                go.transform.localRotation = Quaternion.LookRotation(d, Mathf.Abs(d.normalized.y) > 0.95f ? Vector3.forward : Vector3.up);
+            return go;
+        }
+
+        /// <summary>A loose scatter of broken stone around <paramref name="center"/>.</summary>
+        static void Rubble(Transform parent, Dictionary<string, Material> mats, Vector3 center, int count, float radius, int seed, string material = null)
+        {
+            var rng = new System.Random(seed);
+            float R(float min, float max) => min + (float)rng.NextDouble() * (max - min);
+            for (var i = 0; i < count; i++)
+            {
+                var size = R(0.07f, 0.24f);
+                var angle = R(0f, Mathf.PI * 2f);
+                var dist = R(0.1f, radius);
+                var mat = mats[material ?? (rng.NextDouble() < 0.5 ? "Stone" : "StoneDark")];
+                Deco(PrimitiveType.Cube, "Rubble", parent, center + new Vector3(Mathf.Cos(angle) * dist, size * 0.3f, Mathf.Sin(angle) * dist),
+                    new Vector3(size, size * R(0.5f, 0.9f), size * R(0.7f, 1.1f)), mat, new Vector3(R(-25f, 25f), R(0f, 360f), R(-25f, 25f)));
+            }
+        }
+
+        static void AddFlicker(GameObject go) => go.AddComponent<Flicker>();
+
+        /// <summary>The star shield, cracked from a heavy impact with a chunk knocked out, leaning back on rubble.</summary>
+        static void BuildBrokenShield(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Broken Shield", position);
+            Rubble(g, mats, new Vector3(0f, 0f, -0.1f), 7, 0.5f, 11);
+
+            var disc = new GameObject("Shield").transform;
+            disc.SetParent(g, false);
+            disc.localPosition = new Vector3(0f, 0.33f, 0.05f);
+            disc.localRotation = Quaternion.Euler(-22f, 0f, 14f); // leaning back, a bit crooked; face toward the player is local +Z
+
+            var faceOn = new Vector3(90f, 0f, 0f);
+            Deco(PrimitiveType.Cylinder, "Outer Ring", disc, Vector3.zero, new Vector3(0.6f, 0.012f, 0.6f), mats["Red"], faceOn);
+            Deco(PrimitiveType.Cylinder, "Ring 2", disc, Vector3.zero, new Vector3(0.47f, 0.014f, 0.47f), mats["White"], faceOn);
+            Deco(PrimitiveType.Cylinder, "Ring 3", disc, Vector3.zero, new Vector3(0.35f, 0.016f, 0.35f), mats["Red"], faceOn);
+            Deco(PrimitiveType.Cylinder, "Center", disc, Vector3.zero, new Vector3(0.23f, 0.018f, 0.23f), mats["Blue"], faceOn);
+            Deco(PrimitiveType.Cylinder, "Emblem", disc, Vector3.zero, new Vector3(0.08f, 0.02f, 0.08f), mats["White"], faceOn);
+
+            // Cracks radiating from the impact point, and the hole where a chunk broke off.
+            var impact = new Vector3(0.07f, 0.09f, 0.022f); // front face (+Z, toward the player)
+            var cracks = new[] { (15f, 0.2f), (70f, 0.16f), (125f, 0.24f), (200f, 0.13f), (260f, 0.22f), (320f, 0.18f) };
+            foreach (var (deg, len) in cracks)
+            {
+                var a = deg * Mathf.Deg2Rad;
+                var end = impact + new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f) * len;
+                Strut(disc, "Crack", impact, end, 0.008f, mats["DarkMetal"], 0.004f);
+            }
+            Deco(PrimitiveType.Cylinder, "Missing Chunk", disc, new Vector3(0.18f, -0.13f, 0.021f), new Vector3(0.1f, 0.003f, 0.08f), mats["StoneDark"], faceOn);
+
+            // Pieces knocked off, lying in front
+            Deco(PrimitiveType.Cube, "Shard", g, new Vector3(0.28f, 0.01f, 0.3f), new Vector3(0.09f, 0.012f, 0.06f), mats["Red"], new Vector3(0f, 30f, 0f));
+            Deco(PrimitiveType.Cube, "Shard", g, new Vector3(0.18f, 0.01f, 0.42f), new Vector3(0.06f, 0.012f, 0.04f), mats["White"], new Vector3(0f, -20f, 0f));
+            Deco(PrimitiveType.Cube, "Shard", g, new Vector3(0.38f, 0.01f, 0.18f), new Vector3(0.04f, 0.012f, 0.05f), mats["Blue"], new Vector3(0f, 65f, 0f));
+        }
+
+        /// <summary>The hammer, upright on a stone block, chained down at all four corners and still crackling.</summary>
+        static void BuildChainedHammer(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Chained Hammer", position);
+            Rubble(g, mats, Vector3.zero, 5, 0.6f, 23);
+            Deco(PrimitiveType.Cube, "Block", g, new Vector3(0f, 0.25f, 0f), new Vector3(0.6f, 0.5f, 0.6f), mats["StoneDark"]);
+            Deco(PrimitiveType.Cube, "Block Band", g, new Vector3(0f, 0.42f, 0f), new Vector3(0.62f, 0.05f, 0.62f), mats["DoomGreen"]);
+
+            var hammer = new GameObject("Hammer").transform;
+            hammer.SetParent(g, false);
+            hammer.localPosition = new Vector3(0f, 0.5f, 0f);
+            hammer.localRotation = Quaternion.Euler(0f, 20f, -6f);
+            Deco(PrimitiveType.Cube, "Head", hammer, new Vector3(0f, 0.06f, 0f), new Vector3(0.2f, 0.12f, 0.12f), mats["Steel"]);
+            Deco(PrimitiveType.Cube, "Head Band", hammer, new Vector3(0f, 0.06f, 0f), new Vector3(0.06f, 0.125f, 0.125f), mats["DarkMetal"]);
+            Deco(PrimitiveType.Cylinder, "Handle", hammer, new Vector3(0f, 0.29f, 0f), new Vector3(0.035f, 0.17f, 0.035f), mats["Leather"]);
+            Deco(PrimitiveType.Cylinder, "Pommel", hammer, new Vector3(0f, 0.465f, 0f), new Vector3(0.05f, 0.012f, 0.05f), mats["Steel"]);
+
+            foreach (var sx in new[] { -1f, 1f })
+                foreach (var sz in new[] { -1f, 1f })
+                {
+                    var from = new Vector3(0.09f * sx, 0.6f, 0.05f * sz);
+                    var to = new Vector3(0.45f * sx, 0.02f, 0.45f * sz);
+                    Chain(g, from, to, mats["DarkMetal"]);
+                    Deco(PrimitiveType.Cube, "Staple", g, to, new Vector3(0.07f, 0.03f, 0.07f), mats["DarkMetal"]);
+                }
+
+            // Faint lightning still crackling around the head
+            var sparks = new GameObject("Crackle").transform;
+            sparks.SetParent(hammer, false);
+            sparks.localPosition = new Vector3(0f, 0.06f, 0f);
+            Strut(sparks, "Arc", new Vector3(-0.13f, 0.02f, 0.02f), new Vector3(-0.2f, 0.1f, -0.03f), 0.006f, mats["Lightning"]);
+            Strut(sparks, "Arc", new Vector3(-0.2f, 0.1f, -0.03f), new Vector3(-0.17f, 0.17f, 0.02f), 0.006f, mats["Lightning"]);
+            Strut(sparks, "Arc", new Vector3(0.12f, -0.03f, -0.05f), new Vector3(0.2f, 0.04f, -0.02f), 0.006f, mats["Lightning"]);
+            AddFlicker(sparks.gameObject);
+        }
+
+        /// <summary>Chain of alternating flat links from <paramref name="from"/> to <paramref name="to"/>.</summary>
+        static void Chain(Transform parent, Vector3 from, Vector3 to, Material mat)
+        {
+            var chain = new GameObject("Chain").transform;
+            chain.SetParent(parent, false);
+            var d = to - from;
+            var n = Mathf.Max(2, Mathf.RoundToInt(d.magnitude / 0.04f));
+            var up = d.normalized;
+            var side = Vector3.Cross(up, Mathf.Abs(up.y) > 0.9f ? Vector3.right : Vector3.up).normalized;
+            for (var i = 0; i < n; i++)
+            {
+                var link = Deco(PrimitiveType.Capsule, "Link", chain, from + d * ((i + 0.5f) / n), new Vector3(0.025f, 0.028f, 0.01f), mat);
+                var normal = i % 2 == 0 ? side : Vector3.Cross(up, side);
+                link.transform.localRotation = Quaternion.LookRotation(normal, up);
+            }
+        }
+
+        /// <summary>Smashed red-and-gold armour: fallen helmet with one eye still flickering, cracked chest plate, scattered plating.</summary>
+        static void BuildWreckedArmor(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Wrecked Armor", position);
+            Rubble(g, mats, Vector3.zero, 6, 0.7f, 37);
+
+            var helmet = new GameObject("Helmet").transform;
+            helmet.SetParent(g, false);
+            helmet.localPosition = new Vector3(0.15f, 0.13f, 0.05f);
+            helmet.localRotation = Quaternion.Euler(10f, 30f, 80f);
+            Deco(PrimitiveType.Sphere, "Shell", helmet, Vector3.zero, new Vector3(0.24f, 0.28f, 0.26f), mats["Red"]);
+            Deco(PrimitiveType.Cube, "Faceplate", helmet, new Vector3(0f, -0.01f, 0.115f), new Vector3(0.17f, 0.2f, 0.03f), mats["Gold"]);
+            foreach (var side in new[] { -1f, 1f })
+                Deco(PrimitiveType.Cube, "Eye Slot", helmet, new Vector3(0.04f * side, 0.03f, 0.132f), new Vector3(0.05f, 0.014f, 0.012f), mats["DarkMetal"]);
+            Deco(PrimitiveType.Cube, "Mouth Slot", helmet, new Vector3(0f, -0.06f, 0.132f), new Vector3(0.07f, 0.008f, 0.012f), mats["DarkMetal"]);
+            Deco(PrimitiveType.Sphere, "Dent", helmet, new Vector3(0.11f, 0.04f, 0.03f), new Vector3(0.03f, 0.07f, 0.09f), mats["DarkMetal"]);
+            AddFlicker(Deco(PrimitiveType.Cube, "Dying Eye", helmet, new Vector3(0.04f, 0.03f, 0.139f), new Vector3(0.04f, 0.01f, 0.006f), mats["Glow"]));
+
+            var chest = new GameObject("Chest Plate").transform;
+            chest.SetParent(g, false);
+            chest.localPosition = new Vector3(-0.3f, 0.06f, 0.3f);
+            chest.localRotation = Quaternion.Euler(-85f, 15f, 0f); // lying face-up
+            Deco(PrimitiveType.Cube, "Plate", chest, Vector3.zero, new Vector3(0.42f, 0.42f, 0.1f), mats["Red"]);
+            Deco(PrimitiveType.Cube, "Abs", chest, new Vector3(0f, -0.12f, 0.055f), new Vector3(0.2f, 0.14f, 0.02f), mats["Gold"]);
+            Deco(PrimitiveType.Cylinder, "Light Housing", chest, new Vector3(0f, 0.08f, 0.055f), new Vector3(0.11f, 0.01f, 0.11f), mats["DarkMetal"], new Vector3(90f, 0f, 0f));
+            AddFlicker(Deco(PrimitiveType.Cylinder, "Cracked Chest Light", chest, new Vector3(0f, 0.08f, 0.058f), new Vector3(0.07f, 0.01f, 0.07f), mats["Glow"], new Vector3(90f, 0f, 0f)));
+            Strut(chest, "Crack", new Vector3(0.03f, 0.08f, 0.052f), new Vector3(0.18f, -0.05f, 0.052f), 0.008f, mats["DarkMetal"], 0.004f);
+            Strut(chest, "Crack", new Vector3(-0.02f, 0.06f, 0.052f), new Vector3(-0.15f, 0.19f, 0.052f), 0.008f, mats["DarkMetal"], 0.004f);
+
+            Deco(PrimitiveType.Sphere, "Torn Shoulder", g, new Vector3(-0.62f, 0.05f, -0.05f), new Vector3(0.16f, 0.1f, 0.16f), mats["Red"], new Vector3(20f, 0f, 35f));
+
+            var glove = new GameObject("Gauntlet").transform;
+            glove.SetParent(g, false);
+            glove.localPosition = new Vector3(0.45f, 0.045f, -0.2f);
+            glove.localRotation = Quaternion.Euler(0f, -40f, 90f);
+            Deco(PrimitiveType.Cube, "Body", glove, Vector3.zero, new Vector3(0.085f, 0.07f, 0.2f), mats["Red"]);
+            Deco(PrimitiveType.Cube, "Plate", glove, new Vector3(0f, 0.04f, 0f), new Vector3(0.07f, 0.01f, 0.16f), mats["Gold"]);
+            Deco(PrimitiveType.Cylinder, "Dead Repulsor", glove, new Vector3(0f, 0f, 0.101f), new Vector3(0.055f, 0.004f, 0.055f), mats["DarkMetal"], new Vector3(90f, 0f, 0f));
+
+            var rng = new System.Random(41);
+            for (var i = 0; i < 8; i++)
+            {
+                var a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                var r = 0.3f + (float)rng.NextDouble() * 0.5f;
+                Deco(PrimitiveType.Cube, "Plating", g, new Vector3(Mathf.Cos(a) * r, 0.008f, Mathf.Sin(a) * r),
+                    new Vector3(0.05f + (float)rng.NextDouble() * 0.06f, 0.01f, 0.04f + (float)rng.NextDouble() * 0.05f),
+                    i % 3 == 0 ? mats["Gold"] : mats["Red"], new Vector3(0f, (float)rng.NextDouble() * 360f, (float)rng.NextDouble() * 20f));
+            }
+
+            var sparks = new GameObject("Sparks").transform;
+            sparks.SetParent(g, false);
+            Strut(sparks, "Spark", new Vector3(-0.3f, 0.12f, 0.3f), new Vector3(-0.24f, 0.2f, 0.26f), 0.005f, mats["Lightning"]);
+            Strut(sparks, "Spark", new Vector3(-0.32f, 0.12f, 0.33f), new Vector3(-0.38f, 0.18f, 0.3f), 0.005f, mats["Lightning"]);
+            AddFlicker(sparks.gameObject);
+        }
+
+        /// <summary>A purple recurve bow snapped in two, its string cut, and a spilled quiver of broken arrows.</summary>
+        static void BuildBrokenBow(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Broken Bow", position);
+            Rubble(g, mats, Vector3.zero, 4, 0.6f, 53);
+
+            // Two halves of the bow lying on the floor, pushed apart at the break.
+            void Half(string name, float fromDeg, float toDeg, Vector3 offset, float yaw)
+            {
+                var half = new GameObject(name).transform;
+                half.SetParent(g, false);
+                half.localPosition = offset;
+                half.localRotation = Quaternion.Euler(0f, yaw, 0f);
+                const float r = 0.5f;
+                for (var deg = fromDeg; deg < toDeg - 0.1f; deg += 10f)
+                {
+                    var a1 = deg * Mathf.Deg2Rad;
+                    var a2 = Mathf.Min(deg + 10f, toDeg) * Mathf.Deg2Rad;
+                    Strut(half, "Limb", new Vector3(Mathf.Cos(a1) * r, 0.015f, Mathf.Sin(a1) * r - r * 0.6f),
+                        new Vector3(Mathf.Cos(a2) * r, 0.015f, Mathf.Sin(a2) * r - r * 0.6f), 0.03f, mats["BowPurple"], 0.02f);
+                }
+            }
+            Half("Bow Half", 15f, 88f, Vector3.zero, 0f);
+            Half("Bow Half", 92f, 165f, new Vector3(-0.12f, 0f, -0.08f), 18f);
+            Deco(PrimitiveType.Cube, "Grip", g, new Vector3(0.02f, 0.02f, -0.1f), new Vector3(0.06f, 0.035f, 0.1f), mats["Leather"], new Vector3(0f, 10f, 0f));
+            Strut(g, "Cut String", new Vector3(0.48f, 0.01f, -0.18f), new Vector3(0.3f, 0.01f, -0.3f), 0.004f, mats["Web"]);
+            Strut(g, "Cut String", new Vector3(-0.55f, 0.01f, -0.15f), new Vector3(-0.42f, 0.01f, -0.32f), 0.004f, mats["Web"]);
+
+            // Quiver on its side with arrows spilled out (half of them snapped)
+            Deco(PrimitiveType.Cylinder, "Quiver", g, new Vector3(-0.5f, 0.07f, 0.25f), new Vector3(0.12f, 0.22f, 0.12f), mats["Leather"], new Vector3(90f, 30f, 0f));
+            var rng = new System.Random(59);
+            for (var i = 0; i < 7; i++)
+            {
+                var yaw = (float)rng.NextDouble() * 360f;
+                var start = new Vector3(-0.3f + (float)rng.NextDouble() * 0.7f, 0.008f, 0.1f + (float)rng.NextDouble() * 0.5f);
+                var dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                var broken = i % 2 == 0;
+                var length = broken ? 0.3f : 0.6f;
+                var tip = start + dir * length;
+                Strut(g, "Arrow Shaft", start, tip, 0.012f, mats["Wood"]);
+                Deco(PrimitiveType.Cube, "Arrow Head", g, tip, new Vector3(0.025f, 0.008f, 0.025f), mats["Steel"], new Vector3(0f, yaw + 45f, 0f));
+                if (broken) // the fletched half lies a little way off
+                {
+                    var tailStart = start + new Vector3(0.08f, 0f, -0.06f);
+                    var tailDir = Quaternion.Euler(0f, yaw + 35f, 0f) * Vector3.forward;
+                    Strut(g, "Arrow Shaft", tailStart, tailStart - tailDir * 0.28f, 0.012f, mats["Wood"]);
+                    Strut(g, "Fletching", tailStart - tailDir * 0.22f, tailStart - tailDir * 0.28f, 0.03f, mats["BowPurple"], 0.004f);
+                }
+                else
+                {
+                    Strut(g, "Fletching", start, start + dir * 0.06f, 0.03f, mats["BowPurple"], 0.004f);
+                }
+            }
+        }
+
+        /// <summary>Torn web on the right wall: broken spokes and gappy rings, strands hanging to the floor, a crushed web shooter below.</summary>
+        static void BuildTornWeb(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = new GameObject("Torn Web").transform;
+            g.SetParent(parent, false);
+            g.localPosition = position;
+            g.localRotation = Quaternion.LookRotation(Vector3.left); // flat on the right wall, facing into the room
+            var web = mats["Web"];
+
+            const int spokes = 10;
+            var lengths = new float[spokes];
+            var rng = new System.Random(71);
+            for (var i = 0; i < spokes; i++)
+            {
+                var torn = i == 3 || i == 4 || i == 8;
+                lengths[i] = torn ? 0.25f + (float)rng.NextDouble() * 0.2f : 0.75f;
+                var a = (i * 36f + 8f) * Mathf.Deg2Rad;
+                var dir = new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f);
+                Strut(g, "Spoke", Vector3.zero, dir * lengths[i], 0.01f, web, 0.005f);
+                if (torn) // loose end sagging down
+                    Strut(g, "Loose Strand", dir * lengths[i], dir * lengths[i] + new Vector3(0.05f, -0.35f, -0.05f), 0.008f, web, 0.004f);
+            }
+            foreach (var r in new[] { 0.22f, 0.42f, 0.62f })
+                for (var i = 0; i < spokes; i++)
+                {
+                    var j = (i + 1) % spokes;
+                    if (lengths[i] < r || lengths[j] < r || rng.NextDouble() < 0.2)
+                        continue; // torn gap
+                    var a1 = (i * 36f + 8f) * Mathf.Deg2Rad;
+                    var a2 = (j * 36f + 8f) * Mathf.Deg2Rad;
+                    Strut(g, "Ring Strand", new Vector3(Mathf.Cos(a1), Mathf.Sin(a1), 0f) * r, new Vector3(Mathf.Cos(a2), Mathf.Sin(a2), 0f) * r, 0.008f, web, 0.004f);
+                }
+
+            // Strands hanging from the bottom of the web to the floor (local y = -1.6 is the floor)
+            foreach (var (x, z) in new[] { (-0.3f, 0.15f), (0.05f, 0.35f), (0.35f, 0.2f), (0.5f, 0.5f) })
+                Strut(g, "Hanging Strand", new Vector3(x * 0.8f, -0.55f, 0f), new Vector3(x, -1.59f, z), 0.008f, web, 0.004f);
+
+            // Crushed web shooter on the floor below
+            var shooter = new GameObject("Crushed Web Shooter").transform;
+            shooter.SetParent(g, false);
+            shooter.localPosition = new Vector3(0.2f, -1.57f, 0.55f);
+            shooter.localRotation = Quaternion.Euler(0f, 40f, 12f);
+            Deco(PrimitiveType.Cube, "Band", shooter, Vector3.zero, new Vector3(0.075f, 0.03f, 0.06f), mats["Blue"]);
+            Deco(PrimitiveType.Cube, "Housing", shooter, new Vector3(0.012f, 0.02f, 0.005f), new Vector3(0.045f, 0.012f, 0.07f), mats["Red"], new Vector3(0f, 0f, 15f));
+            Deco(PrimitiveType.Cylinder, "Bent Nozzle", shooter, new Vector3(0.03f, 0.022f, 0.05f), new Vector3(0.016f, 0.012f, 0.016f), mats["Steel"], new Vector3(60f, 30f, 0f));
+        }
+
+        /// <summary>The team's flying pod, nose-down in the floor: cracked white hull, blue trim, four empty seats, a snapped fin.</summary>
+        static void BuildCrashedPod(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Crashed Pod", position);
+            Rubble(g, mats, new Vector3(0f, 0f, 0.4f), 9, 0.9f, 83);
+
+            var pod = new GameObject("Pod").transform;
+            pod.SetParent(g, false);
+            pod.localPosition = new Vector3(0f, 0.32f, 0f);
+            pod.localRotation = Quaternion.Euler(14f, 35f, -9f); // nose dug into the floor, tilted on one side
+
+            Deco(PrimitiveType.Sphere, "Hull", pod, Vector3.zero, new Vector3(1.4f, 0.4f, 0.9f), mats["White"]);
+            Deco(PrimitiveType.Sphere, "Hull Stripe", pod, new Vector3(0f, -0.02f, 0f), new Vector3(1.42f, 0.18f, 0.92f), mats["Blue"]);
+            Deco(PrimitiveType.Cube, "Cockpit Floor", pod, new Vector3(0f, 0.12f, 0f), new Vector3(0.9f, 0.04f, 0.5f), mats["DarkMetal"]);
+            foreach (var x in new[] { -0.3f, -0.1f, 0.1f, 0.3f }) // four seats, all empty
+            {
+                Deco(PrimitiveType.Cube, "Seat", pod, new Vector3(x, 0.19f, -0.04f), new Vector3(0.14f, 0.1f, 0.14f), mats["Blue"]);
+                Deco(PrimitiveType.Cube, "Seat Back", pod, new Vector3(x, 0.28f, -0.13f), new Vector3(0.14f, 0.18f, 0.04f), mats["Blue"]);
+            }
+            Deco(PrimitiveType.Cube, "Windshield Frame", pod, new Vector3(0f, 0.26f, 0.24f), new Vector3(0.8f, 0.03f, 0.03f), mats["DarkMetal"], new Vector3(-30f, 0f, 0f));
+            Deco(PrimitiveType.Cube, "Broken Windshield", pod, new Vector3(-0.15f, 0.3f, 0.21f), new Vector3(0.45f, 0.14f, 0.01f), mats["Glass"], new Vector3(-35f, 0f, 8f));
+
+            // Number-four badge on the side
+            var badgeGo = new GameObject("Badge");
+            badgeGo.transform.SetParent(pod, false);
+            // On the player-facing (+Z) side; turned so the text's forward points into the hull and reads from outside.
+            badgeGo.transform.localPosition = new Vector3(0f, 0.02f, 0.47f);
+            badgeGo.transform.localRotation = Quaternion.Euler(0f, 180f, 0f);
+            Ring(badgeGo.transform, "Badge Ring", 0.09f, 16, 0.02f, 0.01f, mats["White"]);
+            var fourGo = new GameObject("4");
+            fourGo.transform.SetParent(badgeGo.transform, false);
+            fourGo.transform.localPosition = new Vector3(0f, 0f, -0.006f);
+            AddText(fourGo, "4", 1.2f, new Vector2(0.2f, 0.2f)).color = Color.white;
+
+            // Engine pods: one still sputtering, one torn off and lying beside the wreck
+            Deco(PrimitiveType.Cylinder, "Engine", pod, new Vector3(-0.7f, 0f, 0f), new Vector3(0.18f, 0.12f, 0.18f), mats["DarkMetal"], new Vector3(0f, 0f, 90f));
+            AddFlicker(Deco(PrimitiveType.Cylinder, "Engine Glow", pod, new Vector3(-0.83f, 0f, 0f), new Vector3(0.12f, 0.01f, 0.12f), mats["MysticGlow"], new Vector3(0f, 0f, 90f)));
+            Deco(PrimitiveType.Cylinder, "Torn Engine", g, new Vector3(0.9f, 0.09f, 0.5f), new Vector3(0.18f, 0.12f, 0.18f), mats["DarkMetal"], new Vector3(80f, 60f, 0f));
+            Deco(PrimitiveType.Cube, "Tail Fin", pod, new Vector3(-0.55f, 0.25f, 0f), new Vector3(0.2f, 0.25f, 0.03f), mats["White"], new Vector3(0f, 0f, -20f));
+            Deco(PrimitiveType.Cube, "Snapped Fin", g, new Vector3(0.55f, 0.02f, -0.6f), new Vector3(0.22f, 0.03f, 0.18f), mats["White"], new Vector3(0f, 25f, 5f));
+            Strut(pod, "Crack", new Vector3(0.2f, 0.12f, 0.43f), new Vector3(0.55f, -0.05f, 0.3f), 0.012f, mats["DarkMetal"], 0.012f);
+        }
+
+        /// <summary>Broken chunks of orange rock (from a certain rock-skinned hero) with a scrap of blue uniform.</summary>
+        static void BuildRockRubble(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Rock Rubble", position);
+            Rubble(g, mats, Vector3.zero, 12, 0.7f, 97, "RockOrange");
+            Rubble(g, mats, Vector3.zero, 4, 0.5f, 101);
+
+            // A few big craggy plates, like broken pieces of a rocky shoulder and fist
+            Deco(PrimitiveType.Sphere, "Rock Shoulder", g, new Vector3(-0.15f, 0.14f, 0.05f), new Vector3(0.42f, 0.28f, 0.36f), mats["RockOrange"], new Vector3(15f, 40f, 10f));
+            Deco(PrimitiveType.Cube, "Rock Plate", g, new Vector3(-0.1f, 0.3f, 0.05f), new Vector3(0.2f, 0.08f, 0.18f), mats["RockOrange"], new Vector3(20f, 15f, 30f));
+            Deco(PrimitiveType.Cube, "Rock Plate", g, new Vector3(0.05f, 0.25f, -0.08f), new Vector3(0.16f, 0.07f, 0.2f), mats["RockOrange"], new Vector3(-15f, 60f, -25f));
+            var fist = new GameObject("Rock Fist").transform;
+            fist.SetParent(g, false);
+            fist.localPosition = new Vector3(0.35f, 0.11f, 0.25f);
+            fist.localRotation = Quaternion.Euler(0f, -30f, 15f);
+            Deco(PrimitiveType.Cube, "Fist", fist, Vector3.zero, new Vector3(0.22f, 0.2f, 0.18f), mats["RockOrange"]);
+            for (var i = 0; i < 4; i++)
+                Deco(PrimitiveType.Cube, "Knuckle", fist, new Vector3(-0.075f + i * 0.05f, 0.06f, 0.09f), new Vector3(0.045f, 0.06f, 0.05f), mats["RockOrange"], new Vector3(0f, 0f, 8f * (i - 1.5f)));
+
+            // Torn blue uniform scrap with part of a white "4" ring
+            var scrap = new GameObject("Uniform Scrap").transform;
+            scrap.SetParent(g, false);
+            scrap.localPosition = new Vector3(0.15f, 0.012f, -0.35f);
+            scrap.localRotation = Quaternion.Euler(90f, 20f, 0f); // lying flat, face up
+            Deco(PrimitiveType.Cube, "Cloth", scrap, Vector3.zero, new Vector3(0.3f, 0.22f, 0.008f), mats["Blue"], new Vector3(0f, 0f, 8f));
+            var ring = Ring(scrap, "Emblem Ring", 0.07f, 14, 0.015f, 0.006f, mats["White"]);
+            ring.localPosition = new Vector3(0.03f, 0.01f, -0.006f);
+            var four = new GameObject("4");
+            four.transform.SetParent(scrap, false);
+            four.transform.localPosition = new Vector3(0.03f, 0.01f, -0.008f); // forward points down: reads from above
+            AddText(four, "4", 0.9f, new Vector2(0.15f, 0.15f)).color = Color.white;
+        }
+
+        /// <summary>A living flame trapped in a glass jar on a stand beside the throne, still flickering.</summary>
+        static void BuildFlameJar(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Flame Jar", position);
+            Deco(PrimitiveType.Cylinder, "Stand", g, new Vector3(0f, 0.35f, 0f), new Vector3(0.1f, 0.35f, 0.1f), mats["DarkMetal"]);
+            Deco(PrimitiveType.Cylinder, "Stand Foot", g, new Vector3(0f, 0.02f, 0f), new Vector3(0.3f, 0.02f, 0.3f), mats["DarkMetal"]);
+            Deco(PrimitiveType.Cylinder, "Jar Base", g, new Vector3(0f, 0.72f, 0f), new Vector3(0.3f, 0.025f, 0.3f), mats["Gold"]);
+            Deco(PrimitiveType.Cylinder, "Jar Lid", g, new Vector3(0f, 1.12f, 0f), new Vector3(0.3f, 0.025f, 0.3f), mats["Gold"]);
+            Deco(PrimitiveType.Sphere, "Lid Knob", g, new Vector3(0f, 1.16f, 0f), Vector3.one * 0.06f, mats["DoomGlow"]);
+
+            // The trapped flame: a steady core and a flickering, bobbing outer flame
+            var flame = new GameObject("Trapped Flame").transform;
+            flame.SetParent(g, false);
+            flame.localPosition = new Vector3(0f, 0.88f, 0f);
+            Deco(PrimitiveType.Sphere, "Flame Core", flame, Vector3.zero, new Vector3(0.1f, 0.16f, 0.1f), mats["CandleGlow"]);
+            var outer = new GameObject("Flame Outer").transform;
+            outer.SetParent(flame, false);
+            Deco(PrimitiveType.Sphere, "Flame", outer, new Vector3(0f, 0.03f, 0f), new Vector3(0.16f, 0.26f, 0.16f), mats["MysticGlow"]);
+            Deco(PrimitiveType.Sphere, "Flame Tip", outer, new Vector3(0f, 0.15f, 0f), new Vector3(0.08f, 0.12f, 0.08f), mats["MysticGlow"]);
+            var lick = Spin(outer.gameObject, 120f);
+            SetVector3(lick, "m_Axis", Vector3.up);
+            SetFloat(lick, "m_BobHeight", 0.02f);
+            SetFloat(lick, "m_BobSpeed", 9f);
+            var flicker = outer.gameObject.AddComponent<Flicker>();
+            SetProp(flicker, "m_OnSeconds", p => p.vector2Value = new Vector2(0.3f, 1.2f));
+            SetProp(flicker, "m_OffSeconds", p => p.vector2Value = new Vector2(0.03f, 0.1f));
+
+            // Glass last so it draws over the flame
+            Deco(PrimitiveType.Cylinder, "Glass", g, new Vector3(0f, 0.92f, 0f), new Vector3(0.26f, 0.19f, 0.26f), mats["Glass"]);
+
+            var glowGo = new GameObject("Flame Light");
+            glowGo.transform.SetParent(flame, false);
+            var light = glowGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.55f, 0.15f);
+            light.range = 2.5f;
+            light.intensity = 1.5f;
+            light.shadows = LightShadows.None;
+        }
+
+        /// <summary>A long, limp, stretched-out arm in a blue sleeve draped from the top of the dais down the steps.</summary>
+        static void BuildStretchedArm(Transform parent, Dictionary<string, Material> mats)
+        {
+            var arm = new GameObject("Stretched Arm").transform;
+            arm.SetParent(parent, false);
+
+            // Follows the dais steps (tops at 0.6 / 0.4 / 0.2, fronts at z 10.8 / 10.2 / 9.6), then across the floor.
+            // Right of the throne (the flame jar stands on the left).
+            var points = new[]
+            {
+                new Vector3(1.05f, 0.63f, 11.6f), new Vector3(1.1f, 0.63f, 10.85f), new Vector3(1.15f, 0.43f, 10.75f),
+                new Vector3(1.25f, 0.43f, 10.25f), new Vector3(1.3f, 0.23f, 10.15f), new Vector3(1.4f, 0.23f, 9.65f),
+                new Vector3(1.45f, 0.03f, 9.5f), new Vector3(1.75f, 0.03f, 8.9f), new Vector3(1.9f, 0.03f, 8.3f),
+            };
+            for (var i = 0; i < points.Length - 1; i++)
+            {
+                Strut(arm, "Sleeve", points[i], points[i + 1], 0.07f, mats["Blue"], 0.05f);
+                Deco(PrimitiveType.Sphere, "Bend", arm, points[i], new Vector3(0.07f, 0.05f, 0.07f), mats["Blue"]);
+            }
+            // White glove at the end, fingers splayed and limp
+            var end = points[points.Length - 1];
+            Deco(PrimitiveType.Sphere, "Glove", arm, end + new Vector3(-0.03f, 0f, -0.06f), new Vector3(0.11f, 0.05f, 0.13f), mats["White"]);
+            for (var f = 0; f < 4; f++)
+            {
+                var yaw = 160f + (f - 1.5f) * 18f;
+                var dir = Quaternion.Euler(0f, yaw, 0f) * Vector3.forward;
+                var start = end + new Vector3(-0.03f, 0f, -0.06f) + dir * 0.05f;
+                Strut(arm, "Finger", start, start + dir * (0.09f + f % 2 * 0.03f), 0.022f, mats["White"], 0.018f);
+            }
+            Strut(arm, "Cuff", points[points.Length - 2] + (end - points[points.Length - 2]) * 0.85f, end, 0.08f, mats["White"], 0.06f);
+        }
+
+        /// <summary>
+        /// An empty blue suit standing on a plinth (its wearer turned invisible, or was never there),
+        /// with the shattered shards of a force-field bubble around it.
+        /// </summary>
+        static void BuildEmptySuit(Transform parent, Dictionary<string, Material> mats, Vector3 position)
+        {
+            var g = TrophyGroup(parent, "Empty Suit", position);
+            Deco(PrimitiveType.Cube, "Plinth", g, new Vector3(0f, 0.15f, 0f), new Vector3(0.8f, 0.3f, 0.8f), mats["StoneDark"]);
+            Deco(PrimitiveType.Cube, "Plinth Trim", g, new Vector3(0f, 0.31f, 0f), new Vector3(0.82f, 0.03f, 0.82f), mats["Gold"]);
+
+            // Suit with nobody in it: no head, no hands, just the uniform holding its shape.
+            var suit = new GameObject("Suit").transform;
+            suit.SetParent(g, false);
+            suit.localPosition = new Vector3(0f, 0.32f, 0f);
+            foreach (var side in new[] { -1f, 1f })
+            {
+                Deco(PrimitiveType.Cube, "Boot", suit, new Vector3(0.09f * side, 0.06f, 0.03f), new Vector3(0.11f, 0.12f, 0.24f), mats["Shoe"]);
+                Deco(PrimitiveType.Capsule, "Leg", suit, new Vector3(0.09f * side, 0.48f, 0f), new Vector3(0.12f, 0.36f, 0.12f), mats["Blue"]);
+                var sleeve = Deco(PrimitiveType.Capsule, "Sleeve", suit, new Vector3(0.25f * side, 1.08f, 0f), new Vector3(0.1f, 0.27f, 0.1f), mats["Blue"], new Vector3(0f, 0f, 8f * side));
+                sleeve.name = "Sleeve (empty)";
+                Deco(PrimitiveType.Cylinder, "Cuff", suit, new Vector3(0.29f * side, 0.8f, 0f), new Vector3(0.1f, 0.01f, 0.1f), mats["White"]); // no hand inside
+            }
+            Deco(PrimitiveType.Cube, "Torso", suit, new Vector3(0f, 1.1f, 0f), new Vector3(0.36f, 0.56f, 0.2f), mats["Blue"]);
+            Deco(PrimitiveType.Cube, "Belt", suit, new Vector3(0f, 0.84f, 0f), new Vector3(0.37f, 0.05f, 0.21f), mats["White"]);
+            Deco(PrimitiveType.Cylinder, "Collar", suit, new Vector3(0f, 1.4f, 0f), new Vector3(0.12f, 0.015f, 0.12f), mats["White"]); // nothing above it
+
+            var emblem = new GameObject("Chest Emblem");
+            emblem.transform.SetParent(suit, false);
+            emblem.transform.localPosition = new Vector3(0f, 1.18f, 0.102f);
+            emblem.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // text reads from the front
+            Ring(emblem.transform, "Emblem Ring", 0.07f, 14, 0.015f, 0.006f, mats["White"]);
+            AddText(emblem, "4", 0.9f, new Vector2(0.15f, 0.15f)).color = Color.white;
+
+            // Shattered force-field bubble: curved glass shards on and around the plinth
+            var rng = new System.Random(113);
+            for (var i = 0; i < 12; i++)
+            {
+                var a = (float)rng.NextDouble() * Mathf.PI * 2f;
+                var r = 0.45f + (float)rng.NextDouble() * 0.45f;
+                var onFloor = i % 3 != 0;
+                var pos = new Vector3(Mathf.Cos(a) * r, onFloor ? 0.01f : 0.33f + (float)rng.NextDouble() * 0.9f, Mathf.Sin(a) * r);
+                if (!onFloor)
+                    pos = new Vector3(Mathf.Cos(a) * 0.48f, pos.y, Mathf.Sin(a) * 0.48f); // still standing at the bubble's edge
+                Deco(PrimitiveType.Cube, "Field Shard", g, pos,
+                    new Vector3(0.08f + (float)rng.NextDouble() * 0.14f, onFloor ? 0.006f : 0.12f + (float)rng.NextDouble() * 0.2f, onFloor ? 0.06f + (float)rng.NextDouble() * 0.1f : 0.006f),
+                    mats["Glass"], new Vector3(onFloor ? 0f : (float)rng.NextDouble() * 30f - 15f, a * -Mathf.Rad2Deg + 90f, (float)rng.NextDouble() * 40f - 20f));
+            }
+        }
+
+        /// <summary>Hanging green banner with a gold rod and a simple ring-and-mask emblem. Faces its local -Z.</summary>
+        static void BuildBanner(Transform parent, Dictionary<string, Material> mats, Vector3 position, Quaternion rotation)
+        {
+            var banner = new GameObject("Banner").transform;
+            banner.SetParent(parent, false);
+            banner.localPosition = position;
+            banner.localRotation = rotation;
+            Prim(PrimitiveType.Cube, "Cloth", banner, Vector3.zero, new Vector3(1.1f, 3f, 0.02f), mats["DoomGreen"], keepCollider: false);
+            Prim(PrimitiveType.Cylinder, "Rod", banner, new Vector3(0f, 1.55f, 0f), new Vector3(0.05f, 0.65f, 0.05f), mats["Gold"], new Vector3(0f, 0f, 90f), keepCollider: false);
+            var emblem = Ring(banner, "Emblem Ring", 0.32f, 20, 0.04f, 0.02f, mats["Gold"], -0.02f);
+            emblem.localPosition = new Vector3(0f, 0.5f, -0.02f);
+            Prim(PrimitiveType.Sphere, "Emblem Mask", banner, new Vector3(0f, 0.5f, -0.02f), new Vector3(0.3f, 0.36f, 0.04f), mats["Steel"], keepCollider: false);
+            Prim(PrimitiveType.Cube, "Hem", banner, new Vector3(0f, -1.5f, -0.01f), new Vector3(1.1f, 0.06f, 0.02f), mats["Gold"], keepCollider: false);
+        }
+
         // ---------- Portals ----------
 
         /// <summary>
         /// Standing ring portal on the floor at <paramref name="position"/>, facing the player.
         /// Select it (ray + pinch/trigger, or touch + grab) or walk through it to load <paramref name="sceneName"/>.
         /// </summary>
-        static ScenePortal BuildPortal(Transform root, Dictionary<string, Material> mats, string sceneName, string title, Vector3 position)
+        static ScenePortal BuildPortal(Transform root, Dictionary<string, Material> mats, string sceneName, string title, Vector3 position,
+            Material ringMaterial = null)
         {
             var portal = new GameObject($"Portal to {title}").transform;
             portal.SetParent(root, false);
@@ -960,7 +2173,7 @@ namespace Avengers.Editor
             gate.SetParent(portal, false);
             gate.localPosition = new Vector3(0f, 1.25f, 0f);
 
-            var glow = mats["MysticGlow"];
+            var glow = ringMaterial != null ? ringMaterial : mats["MysticGlow"];
             Spin(Ring(gate, "Outer Ring", 0.75f, 36, 0.05f, 0.03f, glow).gameObject, 25f);
             Spin(Ring(gate, "Inner Ring", 0.64f, 30, 0.02f, 0.03f, glow).gameObject, -40f);
             Prim(PrimitiveType.Cylinder, "Veil", gate, Vector3.zero, new Vector3(1.24f, 0.004f, 1.24f), mats["PortalVeil"], new Vector3(90f, 0f, 0f), keepCollider: false);
@@ -1678,11 +2891,13 @@ namespace Avengers.Editor
                 "- Hammer + trigger (or hold it above your head): lightning\n  strikes every drone at once\n" +
                 "- Repulsor: hold it, trigger to fire\n" +
                 "- Gem Gauntlet: hold it, hold trigger for a purple beam\n  (overheats after 4 s)\n" +
+                "- Bow: hold it, grab the string with your other hand, pull\n  back and let go (or hold trigger). The ring shows where it lands\n" +
                 "- Hands only: open hand, palm out, arm extended = repulsor blast\n" +
                 "- Time Eye: hold it (alongside any weapon), trigger or hold it\n  up to your eyes to slow time for 5 s\n" +
                 "- Web Shooter: hold it, hold trigger to web a crate,\n  swing and let go of the trigger to throw it at a drone\n" +
                 "- Hit drones to score. Knock over the crates\n" +
                 "- Portal on your left: the Shield Range (bank shots)\n" +
+                "- Green portal on your right: fight Doctor Doom\n" +
                 "- Hand menu (look at your palm): Sanctum on/off, floor grid,\n  hand repulsors, recall weapons, re-center range",
                 new Vector3(-1.2f, 1.4f, 1.3f), 0.3f, 1.0f);
             help.alignment = TextAlignmentOptions.Left;
